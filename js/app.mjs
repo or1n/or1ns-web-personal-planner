@@ -369,7 +369,7 @@ function renderDetail() {
     <div class="field"><span class="field__label">Checklist${steps.length ? ` · ${core.stepText(t)}` : ""}</span>
       <ul class="pl-steps">${steps.map((s) => `<li class="pl-step${s.done ? " is-done" : ""}" data-step="${s.id}">
         <input type="checkbox" data-step-toggle${s.done ? " checked" : ""} aria-label="Done: ${esc(s.text)}">
-        <input class="pl-step__text" data-step-text value="${esc(s.text)}" maxlength="200" aria-label="Step">
+        <textarea class="pl-step__text" data-step-text rows="1" maxlength="200" aria-label="Step">${esc(s.text)}</textarea>
         <button class="pl-act pl-act--danger" type="button" data-step-del title="Remove this step">${icon("x")}</button></li>`).join("")}</ul>
       <input class="input" data-step-new maxlength="200" placeholder="+ Add a step, press Enter" aria-label="Add a checklist step"></div>
     <div class="pl-detail__row">
