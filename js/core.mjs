@@ -9,6 +9,8 @@
 //     progress: 0..100, estimate_min: number | null,
 //     done_at, deleted_at: ISO time | null,
 //     log: [{ at, done: "YYYY-MM-DD" }]  each finished round of a repeating task
+//     steps: [{ id, text, done }]        checklist; when present, progress follows it
+//     priority: 0..3
 //     order, day_order: numbers for manual sort }
 
 export const SCHEMA = 2; // v2: lists are the person's own (a tree), tasks have a priority
@@ -53,6 +55,23 @@ export function listTree() {
 export const listPath = (id) => { const p = []; for (let l = listById(id); l; l = listById(l.parent)) p.unshift(l.short || l.name); return p.join(" › "); };
 /** Repeat that new tasks get in this list: its own, or the nearest parent's. */
 export const listRepeat = (id) => { for (let l = listById(id); l; l = listById(l.parent)) if (l.repeat) return l.repeat; return null; };
+/** A list's colour. Only top-level lists pick a hue; lists inside take a shade of it (lighter or darker by place and depth),
+ *  so one section never runs from green to purple. Returns CSS custom properties for .list-hue. */
+export function listColor(id) {
+  const chain = [];
+  for (let x = listById(id); x && chain.length < 50; x = listById(x.parent)) chain.unshift(x);
+  if (!chain.length) return { h: 0, tone: 0, sat: 0 };
+  const STEPS = [12, -12, 22, -20, 6, -6, 17, -16];
+  let tone = 0, sat = 0;
+  for (let d = 1; d < chain.length; d++) {
+    const i = childrenOf(chain[d].parent).findIndex((s) => s.id === chain[d].id);
+    tone += STEPS[Math.max(0, i) % STEPS.length] / d;
+    sat -= 5;
+  }
+  return { h: chain[0].hue, tone: Math.round(tone), sat };
+}
+export const colorStyle = (id) => { const c = listColor(id); return `--h:${c.h};--tone:${c.tone}%;--sat:${c.sat}%`; };
+export const rootOf = (id) => { let l = listById(id); while (l?.parent && listById(l.parent)) l = listById(l.parent); return l; };
 export const slug = (s) => String(s).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
 export const PRIORITY = ["None", "Low", "Medium", "High"];
 
@@ -116,7 +135,7 @@ export function newTask(fields = {}, { now = new Date(), today = isoDay(now) } =
     id: newId(now.getTime()), v: SCHEMA, list, title: String(fields.title || "").trim().slice(0, 300), notes: fields.notes || "",
     created: now.toISOString(), updated: now.toISOString(),
     due: fields.due ?? (repeat ? today : null), day: fields.day ?? null, repeat,
-    progress: 0, priority: fields.priority ?? 0, estimate_min: fields.estimate_min ?? null, done_at: null, deleted_at: null, log: [],
+    progress: 0, priority: fields.priority ?? 0, estimate_min: fields.estimate_min ?? null, done_at: null, deleted_at: null, log: [], steps: [],
     order: fields.order ?? Date.now(), day_order: fields.day_order ?? Date.now(),
   };
 }
@@ -127,7 +146,7 @@ const touch = (t, patch, now = new Date()) => ({ ...t, ...patch, updated: now.to
 export function complete(t, { now = new Date(), today = isoDay(now) } = {}) {
   if (t.repeat) {
     const base = t.due && t.due > today ? t.due : today;
-    return touch(t, { progress: 0, day: null, due: nextDue(t.repeat, base), log: [...(t.log || []), { at: now.toISOString(), done: today }].slice(-400) }, now);
+    return touch(t, { progress: 0, day: null, due: nextDue(t.repeat, base), steps: (t.steps || []).map((s) => ({ ...s, done: false })), log: [...(t.log || []), { at: now.toISOString(), done: today }].slice(-400) }, now);
   }
   return touch(t, { done_at: now.toISOString(), progress: 100 }, now);
 }
@@ -143,6 +162,88 @@ export const setProgress = (t, p, now = new Date()) => {
   const progress = Math.max(0, Math.min(100, Math.round(Number(p) || 0)));
   return progress >= 100 && !t.repeat ? touch(t, { progress, done_at: now.toISOString() }, now) : touch(t, { progress }, now);
 };
+// ---------- checklist steps: { id, text, done }; with steps, progress follows the ticked share ----------
+export function setSteps(t, steps, now = new Date()) {
+  const s = steps.slice(0, 50);
+  let out = touch(t, { steps: s }, now);
+  if (!s.length) return out;
+  const pct = Math.round((s.filter((x) => x.done).length / s.length) * 100);
+  if (pct < 100 && out.done_at) out = { ...out, done_at: null };
+  return setProgress(out, pct, now);
+}
+export const addStep = (t, text, now = new Date()) => {
+  const txt = String(text || "").replace(/\s+/g, " ").trim().slice(0, 200);
+  return txt ? setSteps(t, [...(t.steps || []), { id: newId(now.getTime()), text: txt, done: false }], now) : t;
+};
+export const toggleStep = (t, id, now = new Date()) => setSteps(t, (t.steps || []).map((s) => (s.id === id ? { ...s, done: !s.done } : s)), now);
+export const renameStep = (t, id, text, now = new Date()) => setSteps(t, (t.steps || []).map((s) => (s.id === id ? { ...s, text: String(text).trim().slice(0, 200) || s.text } : s)), now);
+export const removeStep = (t, id, now = new Date()) => setSteps(t, (t.steps || []).filter((s) => s.id !== id), now);
+export const stepText = (t) => (t.steps?.length ? `${t.steps.filter((s) => s.done).length}/${t.steps.length}` : "");
+
+// ---------- the week plan ----------
+export const weekStart = (day) => addDays(day, -((weekday(day) + 6) % 7)); // Monday
+/** The day a task sits on in a plan: its picked day or due date, whichever comes first; late ones count as today. */
+export function planDay(t, today) {
+  const d = [t.day, t.due].filter(Boolean).sort()[0];
+  return d ? (d < today ? today : d) : null;
+}
+/** Put a task on a day. A due date before that day moves along, so the task really sits there. */
+export const planOn = (t, day, now = new Date()) => touch(t, { day, day_order: Date.now(), due: t.due && t.due < day ? day : t.due }, now);
+/** Seven days from `start`: open tasks on their plan day; finished ones on the day they were done. */
+export function weekPlan(tasks, start, today) {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(start, i));
+  const cols = Object.fromEntries(days.map((d) => [d, []]));
+  for (const t of tasks) {
+    if (t.deleted_at) continue;
+    if (t.done_at) { const d = isoDay(new Date(t.done_at)); if (cols[d]) cols[d].push(t); continue; }
+    for (const l of t.log || []) if (cols[l.done] && l.done < today) cols[l.done].push({ ...t, done_at: l.at || l.done, _round: true });
+    const d = planDay(t, today);
+    if (d && cols[d]) cols[d].push(t);
+  }
+  return days.map((day) => {
+    const list = cols[day].sort((a, b) => !!a.done_at - !!b.done_at || (b.priority || 0) - (a.priority || 0) || (a.day_order ?? 0) - (b.day_order ?? 0));
+    return { day, tasks: list, minutes: list.filter((t) => !t.done_at).reduce((s, t) => s + (t.estimate_min || 0), 0) };
+  });
+}
+export const unplanned = (tasks) => tasks.filter((t) => isOpen(t) && !t.day && !t.due);
+
+// ---------- saved filters ("smart lists") ----------
+// { id, name, lists: [list ids, each with its sub-lists; empty = every list], minPriority: 0..3, when, q }
+export const WHEN = { any: "Any date", overdue: "Late", today: "Due today or late", week: "Due within 7 days", dated: "Has a due date", nodate: "No due date" };
+export const DEFAULT_FILTERS = [
+  { id: "high", name: "High priority", lists: [], minPriority: 3, when: "any", q: "" },
+  { id: "military-week", name: "Military this week", lists: ["work-military"], minPriority: 0, when: "week", q: "" },
+];
+export let FILTERS = DEFAULT_FILTERS;
+export const setFilters = (f) => { FILTERS = Array.isArray(f) ? f : DEFAULT_FILTERS; return FILTERS; };
+export const filterById = (id) => FILTERS.find((f) => f.id === id) || null;
+export function cleanFilters(fs) {
+  if (!Array.isArray(fs)) return DEFAULT_FILTERS.map((f) => ({ ...f }));
+  const seen = new Set();
+  return fs.slice(0, 50).map((f, i) => {
+    const name = String(f?.name || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 40);
+    const id = typeof f?.id === "string" && /^[a-z0-9-]{1,40}$/.test(f.id) ? f.id : slug(name) || `filter-${i}`;
+    if (!name || seen.has(id)) return null;
+    seen.add(id);
+    return { id, name, lists: (Array.isArray(f.lists) ? f.lists : []).filter((x) => typeof x === "string").slice(0, 50),
+      minPriority: Math.max(0, Math.min(3, Number(f.minPriority) || 0)), when: WHEN[f.when] ? f.when : "any", q: String(f.q || "").slice(0, 100) };
+  }).filter(Boolean);
+}
+export function filterTest(f, today) {
+  const ids = f.lists?.length ? new Set(f.lists.flatMap((id) => (listById(id) ? descendants(id) : []))) : null;
+  const words = String(f.q || "").toLowerCase().split(/\s+/).filter(Boolean), week = addDays(today, 7);
+  return (t) => isOpen(t) && (!ids || ids.has(t.list)) && (t.priority || 0) >= (f.minPriority || 0)
+    && ({ any: true, overdue: !!t.due && t.due < today, today: !!t.due && t.due <= today, week: !!t.due && t.due <= week, dated: !!t.due, nodate: !t.due })[f.when || "any"]
+    && words.every((w) => `${t.title} ${t.notes} ${listPath(t.list)}`.toLowerCase().includes(w));
+}
+export function describeFilter(f) {
+  const p = [f.lists?.length ? f.lists.map((id) => listById(id)?.name).filter(Boolean).join(", ") : "Every list"];
+  if (f.minPriority) p.push(`${PRIORITY[f.minPriority].toLowerCase()} priority${f.minPriority < 3 ? " or higher" : ""}`);
+  if (f.when && f.when !== "any") p.push(WHEN[f.when].toLowerCase());
+  if (f.q) p.push(`with “${f.q}”`);
+  return p.join(" · ");
+}
+
 export const trash = (t, now = new Date()) => touch(t, { deleted_at: now.toISOString() }, now);
 export const restore = (t, now = new Date()) => touch(t, { deleted_at: null }, now);
 export const pickForDay = (t, day, now = new Date()) => touch(t, { day, day_order: Date.now() }, now);
@@ -173,6 +274,8 @@ export function viewTasks(tasks, view, { today, done = false, sort = "manual", q
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     return tasks.filter((t) => !t.deleted_at && (done || !t.done_at) && words.every((w) => `${t.title} ${t.notes} ${listPath(t.list)}`.toLowerCase().includes(w))).sort(sorter(sort === "manual" ? "priority" : sort, "order"));
   }
+  if (view.startsWith("f:")) { const f = filterById(view.slice(2)); return f ? tasks.filter(filterTest(f, today)).sort(sorter(sort === "manual" ? "priority" : sort, "order")) : []; }
+  if (view === "week") return weekPlan(tasks, weekStart(today), today).flatMap((d) => d.tasks).filter((t) => !t._round);
   if (view === "trash") return tasks.filter((t) => t.deleted_at).sort((a, b) => b.deleted_at.localeCompare(a.deleted_at));
   if (view === "day") return tasks.filter((t) => isOnDay(t, today)).sort(sorter(sort, "day_order"));
   if (view === "done") return tasks.filter((t) => !t.deleted_at && t.done_at).sort((a, b) => b.done_at.localeCompare(a.done_at));
@@ -198,6 +301,9 @@ export function counts(tasks, today) {
     if (isOnDay(t, today)) c.day++;
     if (isOverdue(t, today)) c.overdue++;
   }
+  for (const f of FILTERS) c[`f:${f.id}`] = tasks.filter(filterTest(f, today)).length;
+  const end = addDays(weekStart(today), 6);
+  c.week = tasks.filter((t) => isOpen(t) && planDay(t, today) && planDay(t, today) <= end).length;
   return c;
 }
 
@@ -295,6 +401,7 @@ export function cleanTask(t, i = 0) {
     estimate_min: num(t.estimate_min) != null ? Math.max(0, Math.min(10080, num(t.estimate_min))) : null,
     done_at: time(t.done_at), deleted_at: time(t.deleted_at),
     log: Array.isArray(t.log) ? t.log.filter((l) => day(l?.done)).slice(-400).map((l) => ({ at: time(l.at) || "", done: l.done })) : [],
+    steps: Array.isArray(t.steps) ? t.steps.filter((s) => s && String(s.text || "").trim()).slice(0, 50).map((s, j) => ({ id: typeof s.id === "string" && /^[\w-]{1,40}$/.test(s.id) ? s.id : `s${j}`, text: String(s.text).trim().slice(0, 200), done: !!s.done })) : [],
     order: num(t.order, i), day_order: num(t.day_order, i),
   };
 }

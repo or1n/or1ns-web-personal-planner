@@ -124,6 +124,52 @@ test("sorting and search", () => {
   assert.deepEqual(c.viewTasks([a, b], "day", { q: "hig" }).map((t) => t.title), ["high"]);
 });
 
+test("sub-lists take a shade of their top list's hue", () => {
+  c.setLists(c.DEFAULT_LISTS);
+  const mil = c.listColor("work-military"), vault = c.listColor("vault"), eng = c.listColor("engineering");
+  assert.equal(vault.h, mil.h); assert.equal(eng.h, mil.h);
+  assert.notEqual(vault.tone, eng.tone); assert.equal(mil.tone, 0);
+});
+
+test("checklist steps drive progress and reset on a repeat", () => {
+  let t = c.newTask({ title: "Meeting prep", list: "bc-helmbloem" }, { now });
+  t = c.addStep(c.addStep(t, "Agenda", now), "Minutes", now);
+  assert.equal(t.steps.length, 2); assert.equal(t.progress, 0);
+  t = c.toggleStep(t, t.steps[0].id, now);
+  assert.equal(t.progress, 50); assert.equal(c.stepText(t), "1/2");
+  t = c.toggleStep(t, t.steps[1].id, now);
+  assert.ok(t.done_at);
+  t = c.toggleStep(t, t.steps[1].id, now);
+  assert.equal(t.done_at, null); assert.equal(t.progress, 50);
+  let r = c.addStep(c.newTask({ title: "Weekly", list: "weekly" }, { now, today: T }), "a", now);
+  r = c.complete(c.toggleStep(r, r.steps[0].id, now), { now, today: T });
+  assert.equal(r.steps[0].done, false);
+  assert.equal(c.cleanTask({ title: "x", steps: [{ text: "ok", done: 1 }, { text: "" }] }).steps.length, 1);
+});
+
+test("week plan and plan on a day", () => {
+  assert.equal(c.weekStart(T), "2026-11-16");
+  const a = c.newTask({ title: "late", due: "2026-11-10" }, { now });
+  const b = c.planOn(c.newTask({ title: "thu", due: "2026-11-24" }, { now }), "2026-11-26", now);
+  assert.equal(b.due, "2026-11-26");
+  const w = c.weekPlan([a, b], "2026-11-23", "2026-11-23");
+  assert.equal(w[0].tasks[0].title, "late");
+  assert.equal(w[3].tasks[0].title, "thu");
+  assert.equal(c.unplanned([a, b, c.newTask({ title: "free" }, { now })]).length, 1);
+});
+
+test("saved filters", () => {
+  c.setLists(c.DEFAULT_LISTS);
+  c.setFilters(c.cleanFilters(undefined));
+  const v = { ...c.newTask({ title: "v", list: "vault", due: "2026-11-25" }, { now }), priority: 3 };
+  const o = c.newTask({ title: "o", list: "chores" }, { now });
+  assert.deepEqual(c.viewTasks([v, o], "f:high", { today: T }).map((t) => t.title), ["v"]);
+  assert.deepEqual(c.viewTasks([v, o], "f:military-week", { today: T }).map((t) => t.title), ["v"]);
+  assert.equal(c.counts([v, o], T)["f:high"], 1);
+  assert.equal(c.cleanFilters([{ name: "" }, { name: "Mine", when: "bad", minPriority: 7 }])[0].when, "any");
+  assert.deepEqual(c.cleanFilters([]), []);
+});
+
 test("cleanLists repairs bad trees and keeps own lists", () => {
   const l = c.cleanLists([{ id: "a", name: "A", parent: "b" }, { id: "b", name: "B", parent: "a" }, { id: "c", name: "", parent: null }, { name: "My Club", hue: 400, priority: 9 }]);
   assert.equal(l.length, 3);

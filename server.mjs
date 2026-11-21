@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { send, readJson, serveFile, guard } from "../../shared/node/http.mjs";
 import { writeAtomic, readJsonFile } from "../../shared/node/files.mjs";
-import { cleanTask, cleanLists, diffTasks, purgeTrash, toICS, setLists } from "./js/core.mjs";
+import { cleanTask, cleanLists, cleanFilters, diffTasks, purgeTrash, toICS, setLists } from "./js/core.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const SHARED = resolve(ROOT, "..", "..", "shared");
@@ -48,7 +48,7 @@ async function readProfiles() {
 async function readData(id) {
   const file = await readJsonFile(tasksFile(id), { tasks: [] });
   const lists = setLists(cleanLists(file.lists));
-  return { lists, tasks: (file.tasks || []).map(cleanTask).filter(Boolean) };
+  return { lists, filters: cleanFilters(file.filters), tasks: (file.tasks || []).map(cleanTask).filter(Boolean) };
 }
 const readTasks = async (id) => (await readData(id)).tasks;
 
@@ -59,7 +59,7 @@ async function api(req, res, url) {
   if (req.method === "GET" && p === "/api/state") {
     const db = await readProfiles();
     const prof = db.profiles.find((x) => x.id === q("profile")) || db.profiles.find((x) => x.id === db.active) || db.profiles[0] || null;
-    const data = prof ? await readData(prof.id) : { lists: cleanLists(null), tasks: [] };
+    const data = prof ? await readData(prof.id) : { lists: cleanLists(null), filters: cleanFilters(undefined), tasks: [] };
     return send(res, 200, { profiles: db.profiles, profile: prof?.id || null, ...data });
   }
 
@@ -75,7 +75,9 @@ async function api(req, res, url) {
     const changes = diffTasks(before.tasks, tasks);
     const listsChanged = JSON.stringify(before.lists) !== JSON.stringify(lists);
     if (listsChanged) changes.push({ op: "lists", id: "-", title: `${lists.length} lists` });
-    await writeAtomic(tasksFile(body.profile), json({ v: 2, saved: new Date().toISOString(), lists, tasks }));
+    const filters = Array.isArray(body.filters) ? cleanFilters(body.filters) : before.filters;
+    if (JSON.stringify(before.filters) !== JSON.stringify(filters)) changes.push({ op: "filters", id: "-", title: `${filters.length} filters` });
+    await writeAtomic(tasksFile(body.profile), json({ v: 2, saved: new Date().toISOString(), lists, filters, tasks }));
     if (changes.length) {
       const at = new Date().toISOString(), why = str(body.label, 80);
       await appendFile(eventsFile(body.profile), changes.map((c) => JSON.stringify({ at, why, ...c })).join("\n") + "\n", "utf8");
@@ -170,7 +172,7 @@ const server = createServer(async (req, res) => {
     }
     let rel = decodeURIComponent(url.pathname).replace(/^\/+/, "");
     if (!rel || rel.endsWith("/")) rel += "index.html";
-    if (/^(data|tests)\//.test(rel) || /^server\.mjs$/.test(rel)) return send(res, 403, "Forbidden", "text/plain; charset=utf-8");
+    if (/^(data|tests)\//.test(rel) || /^(server|mcp)\.mjs$/.test(rel)) return send(res, 403, "Forbidden", "text/plain; charset=utf-8");
     return await serveFile(res, ROOT, rel);
   } catch (err) {
     if (err.code === "ENOENT") return send(res, 404, "Not found", "text/plain; charset=utf-8");

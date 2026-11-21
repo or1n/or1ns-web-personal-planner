@@ -17,6 +17,12 @@ this PC.
   - **+ New list**, the pen on a list (or right-click it) or **Edit list**: name, place (any depth), colour, priority,
     default repeat, move up/down, add a list inside, delete. On delete, tasks move to the parent list and inner lists move up a level. Undo works.
   - A list shows its own tasks and those of every list inside it. The fold arrow hides inner lists.
+  - **Colours:** only top-level lists pick a colour. Lists inside get lighter or darker shades of it (`core.listColor`), so a section stays one colour family.
+- **Week (W):** seven day columns (Monday first, ‹ › to move between weeks) with open tasks on their planned or due day; late ones show on today.
+  Drag a task onto a day to plan it, or back to **Not planned yet** (tasks without a date). Each day shows how many tasks and the minutes estimated. Finished tasks and repeat rounds show on the day they were done.
+- **Filters:** saved views across lists, in the side bar under Filters. A filter picks lists (with their sub-lists), a minimum priority,
+  a date rule (late, due today, within 7 days, has or has no date) and words. It starts with "High priority" and "Military this week".
+- **Checklist:** steps inside a task. With steps, progress follows the ticked share; all ticked finishes the task, and a repeating task starts each round with fresh steps.
 - **Priority** per task (none/low/medium/high; `!` key, `!1`–`!3` in quick add) and per list (suggested first on My Day).
 - **Sort** per view (your order, priority, due date) and **search** across every list (F).
 - **My Day:** the day list.
@@ -62,6 +68,24 @@ The hint next to the box shows how it was read before you press Enter.
 - `tokens`, `layout`, `components`: including `.profile-btn`, `.avatar` and `.ico`, which were added to shared for this app.
 - `ui` (theme), `tooltip`, `feedback` (toasts with Undo), `dialog`, `history` (undo), `drag` (reorder) and `image` (avatars).
 
+## Assistants (MCP)
+
+`mcp.mjs` is an MCP server (stdio, Node built-ins only). It lets Claude or any MCP client read and plan your tasks
+through the running Planner server, so the page, undo and the change history stay in step. Changes show in the history
+as "assistant: …". It never deletes for good; the most it does is move a task to the bin.
+
+Tools: `planner_overview`, `list_tasks` (day, week, a list, a filter or search), `add_task` (quick-add text such as
+`Agenda #bc fri !1 ~45m`, plus steps), `update_task`, `complete_task`, `plan_tasks` (put tasks on a day),
+`checklist` (add, tick, remove steps), `move_to_bin`.
+
+Connect it (the Planner server must be running):
+- Claude Code: `claude mcp add planner -- node "C:/Users/orinm/work-files/web-apps/personal/planner/mcp.mjs"`
+- Claude Desktop: Settings → Developer → Edit config, then add
+  `"planner": { "command": "node", "args": ["C:/Users/orinm/work-files/web-apps/personal/planner/mcp.mjs"] }` under `mcpServers`.
+- Options: `PLANNER_PROFILE` (a profile id; the default is the active one), `PLANNER_URL`.
+
+Try asking: "Plan my week from my Military and BC tasks", "What is late?", "Add a checklist for the PV borrel".
+
 ## Calendars
 
 Use **⋯ → Add to calendar (.ics)**. It makes a file with every open task that has a date, as all-day events with their repeat rule. Import it into:
@@ -73,7 +97,7 @@ The file is a one-time copy; see the roadmap for live sync.
 
 ## Roadmap (the data is ready for these)
 
-1. **Plan the week:** a week view with days as columns; drag tasks onto a day (`day` already holds any date).
+1. ~~Plan the week~~, ~~subtasks/checklists~~, ~~saved filters~~ and ~~agent hooks (MCP)~~: done in v3.
 2. **Time-blocking:** a start time and length per task. `estimate_min` exists. Then compare estimated and actual time, with a timer that writes the actual time.
 3. **Live calendar sync:**
    - a subscribable `.ics` URL, which needs the server reachable by the calendar, so hosting with a secret link;
