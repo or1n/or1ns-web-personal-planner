@@ -198,3 +198,23 @@ test("cleanLists repairs bad trees and keeps own lists", () => {
   assert.equal(club.id, "my-club"); assert.equal(club.hue, 40); assert.equal(club.priority, 3);
   assert.equal(c.cleanLists([]).length, c.DEFAULT_LISTS.length);
 });
+
+test("day schedule runs in order from now and measures actual time", async () => {
+  const c = await import("../js/core.mjs");
+  const today = "2026-11-21", now = new Date("2026-11-21T10:00:00");
+  const mk = (id, est, ord) => ({ ...c.newTask({ title: id, estimate_min: est }, { now }), id, day: today, day_order: ord });
+  let ts = [mk("a", 15, 0), mk("b", 40, 1), mk("c", 30, 2)];
+  const s = c.daySchedule(ts, today, now);
+  assert.equal(s.slots.b.start.getTime() - now.getTime(), 15 * 60000);
+  assert.equal(s.planned, 85);
+  assert.equal(c.actualMinutes(ts, ts[0], now, today), 15); // first of the day: its estimate
+  ts = ts.map((t) => (t.id === "a" ? c.complete(t, { now, today, actual: 15 }) : t));
+  const later = new Date("2026-11-21T10:52:00");
+  assert.equal(c.actualMinutes(ts, ts[1], later, today), 52);
+  ts = ts.map((t) => (t.id === "b" ? c.complete(t, { now: later, today, actual: 52 }) : t));
+  const s2 = c.daySchedule(ts, today, later);
+  assert.equal(s2.drift, 12);
+  assert.equal(s2.finish.getTime() - later.getTime(), 30 * 60000);
+  assert.equal(c.cleanTask(ts[1]).actual_min, 52);
+  assert.equal(c.reopen(ts[1]).actual_min, null);
+});

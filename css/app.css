@@ -149,6 +149,9 @@
 .pl-chip--today { color: var(--today); border-color: color-mix(in srgb, var(--today) 50%, transparent); }
 .pl-chip--late { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
 .pl-chip--pct { color: var(--accent); }
+.pl-chip--time { color: var(--accent); font-variant-numeric: tabular-nums; }
+.pl-chip--over { color: var(--bad); }
+.pl-chip--under { color: var(--good, var(--accent)); }
 .pl-chip svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 
 .pl-acts { display: flex; gap: 2px; opacity: 0; transition: opacity var(--dur-hover) var(--ease); }

@@ -143,14 +143,54 @@ export function newTask(fields = {}, { now = new Date(), today = isoDay(now) } =
 const touch = (t, patch, now = new Date()) => ({ ...t, ...patch, updated: now.toISOString() });
 
 /** Finish a task. A repeating one logs the round and moves to its next date with progress back at 0. */
-export function complete(t, { now = new Date(), today = isoDay(now) } = {}) {
+export function complete(t, { now = new Date(), today = isoDay(now), actual = null } = {}) {
+  const act = Number.isFinite(actual) ? Math.max(0, Math.round(actual)) : null;
   if (t.repeat) {
     const base = t.due && t.due > today ? t.due : today;
-    return touch(t, { progress: 0, day: null, due: nextDue(t.repeat, base), steps: (t.steps || []).map((s) => ({ ...s, done: false })), log: [...(t.log || []), { at: now.toISOString(), done: today }].slice(-400) }, now);
+    const round = { at: now.toISOString(), done: today, ...(t.estimate_min != null ? { est: t.estimate_min } : {}), ...(act != null ? { act } : {}) };
+    return touch(t, { progress: 0, day: null, due: nextDue(t.repeat, base), steps: (t.steps || []).map((s) => ({ ...s, done: false })), log: [...(t.log || []), round].slice(-400) }, now);
   }
-  return touch(t, { done_at: now.toISOString(), progress: 100 }, now);
+  return touch(t, { done_at: now.toISOString(), progress: 100, actual_min: act }, now);
 }
-export const reopen = (t, now = new Date()) => touch(t, { done_at: null, progress: t.progress >= 100 ? 0 : t.progress }, now);
+export const reopen = (t, now = new Date()) => touch(t, { done_at: null, actual_min: null, progress: t.progress >= 100 ? 0 : t.progress }, now);
+
+// ---------- time plan for My Day: tasks run in your order from now; each finish measures the real time ----------
+/** Latest finish time today (tasks and repeat rounds), or null. */
+export function lastFinish(tasks, today) {
+  let last = null;
+  for (const t of tasks) {
+    if (t.deleted_at) continue;
+    if (t.done_at && isoDay(new Date(t.done_at)) === today && (!last || t.done_at > last)) last = t.done_at;
+    for (const l of t.log || []) if (l.done === today && l.at && (!last || l.at > last)) last = l.at;
+  }
+  return last;
+}
+/** Minutes a task took: since the previous finish today (max 12 h). The first of the day has no clock yet, so it counts as its estimate. */
+export function actualMinutes(tasks, t, now = new Date(), today = isoDay(now)) {
+  const last = lastFinish(tasks.filter((x) => x.id !== t.id), today);
+  if (!last) return t.estimate_min ?? null;
+  const m = (now - new Date(last)) / 60000;
+  return m >= 0 && m <= 720 ? Math.round(m) : t.estimate_min ?? null;
+}
+/** Start and end for each open My Day task in order, from now; partly done tasks need only what is left. */
+export function daySchedule(tasks, today, now = new Date()) {
+  const open = tasks.filter((t) => isOpen(t) && isOnDay(t, today)).sort((a, b) => (a.day_order ?? 0) - (b.day_order ?? 0));
+  const slots = {};
+  let at = now.getTime(), planned = 0;
+  for (const t of open) {
+    if (t.estimate_min == null) continue;
+    const left = Math.round(t.estimate_min * (1 - (t.progress || 0) / 100));
+    slots[t.id] = { start: new Date(at), end: new Date(at + left * 60000) };
+    at += left * 60000; planned += left;
+  }
+  let est = 0, act = 0;
+  for (const t of tasks) {
+    if (t.deleted_at) continue;
+    if (t.done_at && isoDay(new Date(t.done_at)) === today && t.actual_min != null && t.estimate_min != null) { est += t.estimate_min; act += t.actual_min; }
+    for (const l of t.log || []) if (l.done === today && l.act != null && l.est != null) { est += l.est; act += l.act; }
+  }
+  return { slots, planned, finish: planned ? new Date(at) : null, drift: act - est, measured: est > 0 };
+}
 
 /** Move it later by `days`: its due date (from today if overdue) and its day-list date. */
 export function prolong(t, days = 1, { now = new Date(), today = isoDay(now) } = {}) {
@@ -486,8 +526,9 @@ export function cleanTask(t, i = 0) {
     notes: String(t.notes || "").slice(0, 5000), created: time(t.created) || new Date().toISOString(), updated: time(t.updated) || new Date().toISOString(),
     due: day(t.due), day: day(t.day), repeat: r, progress: Math.max(0, Math.min(100, num(t.progress, 0))), priority: Math.max(0, Math.min(3, num(t.priority, 0))),
     estimate_min: num(t.estimate_min) != null ? Math.max(0, Math.min(10080, num(t.estimate_min))) : null,
+    actual_min: num(t.actual_min) != null && t.done_at ? Math.max(0, Math.min(10080, num(t.actual_min))) : null,
     done_at: time(t.done_at), deleted_at: time(t.deleted_at),
-    log: Array.isArray(t.log) ? t.log.filter((l) => day(l?.done)).slice(-400).map((l) => ({ at: time(l.at) || "", done: l.done })) : [],
+    log: Array.isArray(t.log) ? t.log.filter((l) => day(l?.done)).slice(-400).map((l) => ({ at: time(l.at) || "", done: l.done, ...(num(l.est) != null ? { est: num(l.est) } : {}), ...(num(l.act) != null ? { act: num(l.act) } : {}) })) : [],
     steps: Array.isArray(t.steps) ? t.steps.filter((s) => s && String(s.text || "").trim()).slice(0, 50).map((s, j) => ({ id: typeof s.id === "string" && /^[\w-]{1,40}$/.test(s.id) ? s.id : `s${j}`, text: String(s.text).trim().slice(0, 200), done: !!s.done })) : [],
     order: num(t.order, i), day_order: num(t.day_order, i),
     ...(t.ext && typeof t.ext.uid === "string" ? { ext: { src: "calendar", uid: t.ext.uid.slice(0, 300), start: day(t.ext.start), time: typeof t.ext.time === "string" && /^\d{2}:\d{2}$/.test(t.ext.time) ? t.ext.time : null } } : {}),

@@ -29,6 +29,7 @@ this PC.
   - You pick tasks from any list (the sun button or T, or drag a task onto My Day).
   - Tasks due today or late show up there by themselves.
   - Anything left unfinished moves on to the next day.
+  - **Time plan:** tasks with an estimate get a start and end time, in your order, from now; the bar shows when you will be done. When you tick one off, the time since the previous finish is what it took (the first of the day counts as its estimate), the times after it move, and the bar shows how far over or under plan you are. Finished tasks show planned → took; fix "Took (min)" in the details.
   - Below the list, "Add from your lists" suggests tasks: those due soon first, then quick ones.
 - **Per task:**
   - done or not done; a repeating task logs the round and moves to its next date;
