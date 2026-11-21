@@ -14,7 +14,7 @@ const $ = (id) => document.getElementById(id);
 const ROW = "application/x-row-key"; // the shared drag.mjs row type: dragging a task onto a list in the side bar moves it
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(`planner.${k}`)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(`planner.${k}`, JSON.stringify(v)); } catch {} } };
 
-const state = { profiles: [], profile: null, tasks: [], lists: core.DEFAULT_LISTS, view: store.get("view", "day"), sel: null, editing: null, showDone: false, q: "", today: core.isoDay(), collapsed: new Set(store.get("collapsed", [])), sorts: store.get("sorts", {}) };
+const state = { profiles: [], profile: null, tasks: [], lists: core.DEFAULT_LISTS, view: store.get("view", "day"), sel: null, editing: null, showDone: false, q: "", today: core.isoDay(), collapsed: new Set(store.get("collapsed", [])), sorts: store.get("sorts", {}), filters: core.FILTERS, weekStart: core.weekStart(core.isoDay()) };
 
 // ---------- icons (stroke, currentColor) ----------
 const P = {
@@ -26,7 +26,7 @@ const P = {
   frame: '<rect x="3" y="3" width="18" height="18"/><path d="M3 9h18M9 21V9"/>', brush: '<path d="M14 4l6 6-9 9H5v-6z"/><path d="M12 6l6 6"/>',
   home: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/>', bag: '<path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>', bulb: '<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>',
-  done: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>', pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5h4"/>',
+  done: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>', filter: '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>', week: '<rect x="3" y="5" width="18" height="16"/><path d="M3 10h18M8 10v11M13 10v11M18 10v11"/>', pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5h4"/>',
 };
 const icon = (n, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
 
@@ -44,18 +44,18 @@ function save(label) {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     pending = false;
-    const body = { profile: state.profile, lists: state.lists, tasks: state.tasks, label: saveLabel };
+    const body = { profile: state.profile, lists: state.lists, filters: state.filters, tasks: state.tasks, label: saveLabel };
     saving = saving.then(() => api("/api/tasks", body)).catch((e) => toast(`Not saved: ${e.message}`, { tone: "bad" }));
   }, 250);
 }
 async function load(id) {
   const s = await api(`/api/state${id ? `?profile=${encodeURIComponent(id)}` : ""}`);
-  Object.assign(state, { profiles: s.profiles, profile: s.profile, tasks: s.tasks, lists: core.setLists(s.lists), sel: null, editing: null, q: "" });
+  Object.assign(state, { profiles: s.profiles, profile: s.profile, tasks: s.tasks, lists: core.setLists(s.lists), filters: core.setFilters(s.filters), sel: null, editing: null, q: "" });
   if (!VIEWS().some((v) => v.id === state.view)) state.view = "day";
 }
 
 // ---------- changes (tasks and lists together, so undo covers both) ----------
-const history = createHistory({ limit: 100, get: () => ({ tasks: state.tasks, lists: state.lists }), set: (v) => { state.tasks = v.tasks; state.lists = core.setLists(v.lists); save("undo/redo"); render(); } });
+const history = createHistory({ limit: 100, get: () => ({ tasks: state.tasks, lists: state.lists, filters: state.filters }), set: (v) => { state.tasks = v.tasks; state.lists = core.setLists(v.lists); state.filters = core.setFilters(v.filters); save("undo/redo"); render(); } });
 function change(label, fn) {
   history.record(label);
   state.tasks = fn(state.tasks);
@@ -69,7 +69,24 @@ function changeLists(label, fn, taskFn = (ts) => ts) {
   save(label);
   render();
 }
+function changeFilters(label, fn) {
+  history.record(label);
+  state.filters = core.setFilters(fn(state.filters.map((f) => ({ ...f }))));
+  save(label);
+  render();
+}
 const byId = (id) => state.tasks.find((t) => t.id === id);
+const stepAct = (id, label, fn) => { const t = byId(id); if (t) update(id, `${t.title}: ${label}`, (x) => fn(x, new Date())); };
+function planTask(id, day) {
+  const t = byId(id);
+  if (!t || t.deleted_at) return;
+  if (day === null) {
+    if (t.due) { toast("It has a due date, so it stays planned. Clear the due date in its details to unplan it.", { tone: "info", timeout: 4000 }); return; }
+    return update(id, `Unplanned ${t.title}`, (x) => core.unpickDay(x));
+  }
+  if (t.done_at) return;
+  update(id, `Planned ${t.title} on ${fmtDay(day, { weekday: "long" })}`, (x) => core.planOn(x, day));
+}
 const update = (id, label, fn) => change(label, (ts) => ts.map((t) => (t.id === id ? fn(t) : t)));
 const ctx = () => ({ now: new Date(), today: state.today });
 
@@ -132,11 +149,12 @@ function reorder(id, beforeId) {
 
 // ---------- what to show ----------
 // Keys: 0 My Day, 1–9 the top-level lists in their order.
-const VIEWS = () => [{ id: "day", name: "My Day", icon: "sun", key: "0" }, ...core.listTree().map(({ list }) => list), { id: "done", name: "Done", icon: "done" }, { id: "trash", name: "Bin", icon: "trash" }];
-const keyOf = (id) => { const i = core.childrenOf(null).findIndex((l) => l.id === id); return i >= 0 && i < 9 ? String(i + 1) : id === "day" ? "0" : ""; };
+const VIEWS = () => [{ id: "day", name: "My Day", icon: "sun", key: "0" }, { id: "week", name: "Week", icon: "week" }, ...core.listTree().map(({ list }) => list),
+  ...core.FILTERS.map((f) => ({ id: `f:${f.id}`, name: f.name, icon: "filter", filter: f })), { id: "done", name: "Done", icon: "done" }, { id: "trash", name: "Bin", icon: "trash" }];
+const keyOf = (id) => { const i = core.childrenOf(null).findIndex((l) => l.id === id); return i >= 0 && i < 9 ? String(i + 1) : id === "day" ? "0" : id === "week" ? "W" : ""; };
 const viewOf = (id) => VIEWS().find((v) => v.id === id) || VIEWS()[0];
 const sortOf = () => state.sorts[state.view] || "manual";
-const visible = () => core.viewTasks(state.tasks, state.view, { today: state.today, done: state.showDone, sort: sortOf(), q: state.q });
+const visible = () => state.view === "week" && !state.q ? core.weekPlan(state.tasks, state.weekStart, state.today).flatMap((d) => d.tasks).filter((t) => !t._round) : core.viewTasks(state.tasks, state.view, { today: state.today, done: state.showDone, sort: sortOf(), q: state.q });
 const PRI = [null, { cls: "low", txt: "Low" }, { cls: "med", txt: "Medium" }, { cls: "high", txt: "High" }];
 
 const fmtDay = (d, opt) => core.parseDay(d).toLocaleDateString("en-GB", opt);
@@ -163,7 +181,8 @@ function rowHtml(t, { compact = false } = {}) {
     due.text && !done ? `<span class="pl-chip ${due.cls}" title="Due ${esc(fmtDay(t.due, { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}">${icon("cal")}${esc(due.text)}</span>` : "",
     t.repeat ? `<span class="pl-chip" title="${esc(core.repeatText(t.repeat))}${t.log?.length ? ` · done ${t.log.length}×` : ""}">${icon("repeat")}${t.log?.length || ""}</span>` : "",
     t.estimate_min ? `<span class="pl-chip" title="Estimate">${icon("clock")}${esc(minText(t.estimate_min))}</span>` : "",
-    t.progress > 0 && !done ? `<span class="pl-chip pl-chip--pct" title="Progress">${t.progress}%</span>` : "",
+    t.steps?.length ? `<span class="pl-chip" title="Checklist steps done">☑ ${core.stepText(t)}</span>` : "",
+    t.progress > 0 && !done && !t.steps?.length ? `<span class="pl-chip pl-chip--pct" title="Progress">${t.progress}%</span>` : "",
     t.notes ? `<span class="pl-chip" title="${esc(t.notes.slice(0, 200))}">≡</span>` : "",
   ].join("");
   const acts = inTrash
@@ -176,7 +195,7 @@ function rowHtml(t, { compact = false } = {}) {
   const title = state.editing === t.id
     ? `<input class="pl-task__edit" data-edit value="${esc(t.title)}" maxlength="300" aria-label="Task name">`
     : `<span class="pl-task__title">${esc(t.title)}</span>`;
-  return `<li class="pl-task list-hue${done ? " is-done" : ""}${state.sel === t.id && !compact ? " is-selected" : ""}" style="--h:${l.hue}" data-key="${t.id}" role="option" aria-selected="${state.sel === t.id}" draggable="${!compact && !inTrash}">
+  return `<li class="pl-task list-hue${done ? " is-done" : ""}${state.sel === t.id && !compact ? " is-selected" : ""}" style="${core.colorStyle(t.list)}" data-key="${t.id}" role="option" aria-selected="${state.sel === t.id}" draggable="${!compact && !inTrash}">
     <button class="pl-check" data-a="done" type="button" title="${done ? "Not done yet" : t.repeat ? "Done for this time (X)" : "Done (X)"}" aria-label="${done ? "Mark as not done" : "Mark as done"}" ${inTrash ? "disabled" : ""}>${icon("check")}</button>
     <div class="pl-task__main">${title}</div>
     <div class="pl-meta">${chips}</div>
@@ -192,20 +211,22 @@ function renderNav() {
     const list = core.listById(v.id);
     const kids = list ? core.childrenOf(list.id).length : 0;
     const shut = state.collapsed.has(v.id);
-    const mark = list ? `<span class="pl-nav__dot list-hue" style="--h:${list.hue}"></span>` : icon(v.icon, "pl-nav__icon");
+    const mark = list ? `<span class="pl-nav__dot list-hue" style="${core.colorStyle(list.id)}"></span>` : icon(v.icon, "pl-nav__icon");
     const n = v.id === "done" ? "" : c[v.id] || "";
     const late = v.id === "day" && c.overdue ? `<span class="pl-nav__late" title="${c.overdue} late">!</span>` : "";
     const key = keyOf(v.id);
     const twisty = kids ? `<span class="pl-nav__twisty" data-twisty="${v.id}" role="button" tabindex="-1" aria-label="${shut ? "Open" : "Close"} ${esc(v.name)}" aria-expanded="${!shut}">${shut ? "▸" : "▾"}</span>` : "";
     return `<div class="pl-nav__row" style="--depth:${depth}"${list ? ` data-list="${v.id}"` : ""}>
       <button class="pl-nav__item${v.id === "day" ? " pl-nav__item--day" : ""}" type="button" data-view="${v.id}" ${state.view === v.id && !state.q ? 'aria-current="page"' : ""} title="${esc(list ? core.listPath(v.id) : v.name)}${key ? ` (${key})` : ""}${list ? " · right-click to edit" : ""}">${mark}<span>${esc(v.name)} ${late}</span><span class="pl-nav__count">${n}</span><span class="pl-nav__key">${key}</span></button>
-      ${twisty}${list ? `<button class="pl-nav__edit" type="button" data-edit-list="${v.id}" aria-label="Edit ${esc(v.name)}" title="Edit: name, colour, priority, place">${icon("pen")}</button>` : ""}</div>`;
+      ${twisty}${list ? `<button class="pl-nav__edit" type="button" data-edit-list="${v.id}" aria-label="Edit ${esc(v.name)}" title="Edit: name, colour, priority, place">${icon("pen")}</button>` : ""}${v.filter ? `<button class="pl-nav__edit" type="button" data-edit-filter="${v.filter.id}" aria-label="Edit ${esc(v.name)}" title="Edit this filter">${icon("pen")}</button>` : ""}</div>`;
   };
   const tree = [];
   const walk = (parent, depth) => { for (const l of core.childrenOf(parent)) { tree.push(item(l, depth)); if (!state.collapsed.has(l.id)) walk(l.id, depth + 1); } };
   walk(null, 0);
-  $("nav").innerHTML = item(viewOf("day")) + '<div class="pl-nav__sep"></div>' + tree.join("")
+  $("nav").innerHTML = item(viewOf("day")) + item(viewOf("week")) + '<div class="pl-nav__sep"></div>' + tree.join("")
     + `<button class="pl-nav__add" type="button" data-new-list title="Add a list or section">+ New list</button>`
+    + '<div class="pl-nav__sep"></div><p class="pl-nav__label small muted">Filters</p>' + core.FILTERS.map((f) => item(viewOf(`f:${f.id}`))).join("")
+    + `<button class="pl-nav__add" type="button" data-new-filter title="A saved view across lists: by list, priority, date or words">+ New filter</button>`
     + '<div class="pl-nav__sep"></div>' + item(viewOf("done")) + item(viewOf("trash"));
 }
 
@@ -213,18 +234,24 @@ function renderHead(rows) {
   const v = viewOf(state.view), list = state.q ? null : core.listById(state.view);
   $("view-title").textContent = state.q ? `Search: “${state.q}”` : v.name;
   if (list) $("view-title").title = core.listPath(list.id);
-  const sub = state.q ? `${rows.length} found in every list` : state.view === "day" ? fmtDay(state.today, { weekday: "long", day: "numeric", month: "long" })
+  const filter = state.q ? null : v.filter, week = state.view === "week" && !state.q;
+  const wEnd = core.addDays(state.weekStart, 6);
+  const sub = state.q ? `${rows.length} found in every list` : filter ? `${core.describeFilter(filter)} · ${rows.length} open`
+    : week ? `${fmtDay(state.weekStart, { day: "numeric", month: "short" })} – ${fmtDay(wEnd, { day: "numeric", month: "short", year: "numeric" })} · drag tasks onto a day`
+    : state.view === "day" ? fmtDay(state.today, { weekday: "long", day: "numeric", month: "long" })
     : state.view === "trash" ? "Kept for 30 days, then removed." : state.view === "done" ? "Finished tasks, newest first."
     : `${rows.filter((t) => !t.done_at).length} open${list && core.childrenOf(list.id).length ? ` · with ${core.childrenOf(list.id).map((x) => x.name).join(", ")}` : ""}${list && core.listRepeat(list.id) ? ` · new tasks repeat ${core.repeatText(core.listRepeat(list.id)).toLowerCase()}` : ""}${list?.priority ? ` · ${core.PRIORITY[list.priority].toLowerCase()} priority` : ""}`;
   $("view-sub").textContent = sub;
   const ids = list ? new Set(core.descendants(list.id)) : null;
   const doneCount = list ? state.tasks.filter((t) => ids.has(t.list) && t.done_at && !t.deleted_at).length : 0;
   const search = `<label class="search-box pl-search"><input class="input" type="search" id="search" placeholder="Search all lists (F)" value="${esc(state.q)}" aria-label="Search all lists"></label>`;
-  const sort = !["trash", "done"].includes(state.view) ? `<label class="pl-sort small muted">Sort <select class="select" data-tool="sort" aria-label="Sort the tasks">${Object.entries(core.SORTS).map(([k, txt]) => `<option value="${k}"${sortOf() === k ? " selected" : ""}>${txt}</option>`).join("")}</select></label>` : "";
+  const sort = !["trash", "done", "week"].includes(state.view) ? `<label class="pl-sort small muted">Sort <select class="select" data-tool="sort" aria-label="Sort the tasks">${Object.entries(core.SORTS).map(([k, txt]) => `<option value="${k}"${sortOf() === k ? " selected" : ""}>${txt}</option>`).join("")}</select></label>` : "";
   const keepFocus = document.activeElement?.id === "search";
   $("view-tools").innerHTML = search + sort
     + (list && doneCount ? `<button class="chip${state.showDone ? " is-on" : ""}" type="button" data-tool="done" aria-pressed="${state.showDone}">Show done (${doneCount})</button>` : "")
     + (list ? `<button class="btn btn--ghost btn--sm" type="button" data-edit-list="${list.id}">${icon("pen", "ico")}Edit list</button>` : "")
+    + (filter ? `<button class="btn btn--ghost btn--sm" type="button" data-edit-filter="${filter.id}">${icon("pen", "ico")}Edit filter</button>` : "")
+    + (week ? `<div class="pl-weeknav"><button class="btn btn--ghost btn--sm" type="button" data-tool="wprev" aria-label="Previous week">‹</button><button class="btn btn--ghost btn--sm" type="button" data-tool="wnow"${state.weekStart === core.weekStart(state.today) ? " disabled" : ""}>This week</button><button class="btn btn--ghost btn--sm" type="button" data-tool="wnext" aria-label="Next week">›</button></div>` : "")
     + (state.view === "trash" && rows.length ? `<button class="btn btn--ghost btn--sm" type="button" data-tool="empty">Empty the bin</button>` : "");
   if (keepFocus) { const s = $("search"); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
   const dp = $("dayprog");
@@ -239,6 +266,10 @@ function renderHead(rows) {
 function renderList() {
   const rows = visible();
   renderHead(rows);
+  const week = state.view === "week" && !state.q;
+  $("list").hidden = week;
+  $("week").hidden = !week;
+  if (week) { $("empty").hidden = true; $("suggest").hidden = true; renderWeek(); return; }
   if (state.sel && !rows.some((t) => t.id === state.sel)) state.sel = null;
   $("list").innerHTML = rows.map((t) => rowHtml(t)).join("");
   const empty = $("empty");
@@ -259,13 +290,40 @@ function renderList() {
   if (ed) { ed.focus(); ed.select(); }
 }
 
+// the week: seven day columns, then the tasks without a date to drag in
+function cardHtml(t) {
+  const pri = PRI[t.priority || 0], done = !!t.done_at;
+  const chips = [pri && !done ? `<span class="pl-chip pl-pri pl-pri--${pri.cls}">${"!".repeat(t.priority)}</span>` : "",
+    t.estimate_min && !done ? `<span class="pl-chip">${esc(minText(t.estimate_min))}</span>` : "",
+    t.steps?.length ? `<span class="pl-chip">☑ ${core.stepText(t)}</span>` : "", t.repeat ? `<span class="pl-chip">${icon("repeat")}</span>` : ""].join("");
+  return `<li class="pl-card list-hue${done ? " is-done" : ""}${state.sel === t.id && !t._round ? " is-selected" : ""}" style="${core.colorStyle(t.list)}" data-key="${t.id}"${t._round ? " data-round" : ""} draggable="${!done}" title="${esc(core.listPath(t.list))}">
+    <button class="pl-check" data-a="done" type="button" aria-label="${done ? "Done" : "Mark as done"}"${t._round ? " disabled" : ""}>${icon("check")}</button>
+    <span class="pl-card__title">${esc(t.title)}</span>${chips ? `<span class="pl-meta">${chips}</span>` : ""}</li>`;
+}
+function renderWeek() {
+  const days = core.weekPlan(state.tasks, state.weekStart, state.today);
+  const free = core.unplanned(state.tasks).sort((a, b) => (b.priority || 0) - (a.priority || 0) || (core.listById(b.list)?.priority || 0) - (core.listById(a.list)?.priority || 0));
+  if (state.sel && !state.tasks.some((t) => t.id === state.sel && !t.deleted_at)) state.sel = null;
+  $("week").innerHTML = `<div class="pl-week">${days.map((d) => {
+    const past = d.day < state.today, today = d.day === state.today, open = d.tasks.filter((t) => !t.done_at).length;
+    return `<section class="pl-day${today ? " is-today" : ""}${past ? " is-past" : ""}" data-day="${d.day}" aria-label="${esc(fmtDay(d.day, { weekday: "long", day: "numeric", month: "long" }))}">
+      <header class="pl-day__head"><strong>${esc(fmtDay(d.day, { weekday: "short" }))}</strong> <span>${esc(fmtDay(d.day, { day: "numeric", month: "short" }))}</span>
+        <span class="pl-day__sum small muted">${open ? `${open}${d.minutes ? ` · ${esc(minText(d.minutes))}` : ""}` : ""}</span></header>
+      <ul class="pl-day__list">${d.tasks.map(cardHtml).join("")}</ul>
+      ${past ? "" : `<button class="pl-day__add" type="button" data-add-day="${d.day}" title="Add a task on this day">+</button>`}</section>`;
+  }).join("")}</div>
+  <section class="pl-free" data-day="" aria-label="Not planned yet"><h3 class="small">Not planned yet <span class="muted">· ${free.length} without a date · drag onto a day, or back here to unplan</span></h3>
+    <ul class="pl-free__list">${free.slice(0, 60).map(cardHtml).join("")}</ul></section>`;
+}
+
 function renderDetail() {
   const d = $("detail"), t = byId(state.sel);
   if (!t || t.deleted_at) { d.hidden = true; d.innerHTML = ""; return; }
   const l = core.listById(t.list), onDay = core.isOnDay(t, state.today);
   d.hidden = false;
-  d.style.setProperty("--h", l.hue);
+  d.setAttribute("style", core.colorStyle(t.list));
   d.classList.add("list-hue");
+  const steps = t.steps || [];
   const opt = (v, txt, cur) => `<option value="${v}"${v === cur ? " selected" : ""}>${esc(txt)}</option>`;
   const repeatOpts = [["", "Does not repeat"], ["day", "Every day"], ["weekdays", "Every weekday"], ["week", "Every week"], ["month", "Every month"]];
   d.innerHTML = `
@@ -277,9 +335,15 @@ function renderDetail() {
       ${t.done_at ? "" : `<button class="btn btn--ghost btn--sm" type="button" data-d="day" aria-pressed="${onDay}">${icon("sun", "ico")}${onDay ? "On My Day" : "Add to My Day"}</button>
       <button class="btn btn--ghost btn--sm" type="button" data-d="later">${icon("later", "ico")}Tomorrow</button>`}
     </div>
-    <div class="field"><span class="field__label">Progress</span>
-      <div class="pl-pct"><input type="range" min="0" max="100" step="5" value="${t.progress}" data-f="progress" aria-label="Progress in percent"><output>${t.progress}%</output></div>
-      <div class="pl-pct__steps">${[0, 25, 50, 75, 100].map((p) => `<button class="btn btn--ghost btn--sm" type="button" data-pct="${p}">${p}%</button>`).join("")}</div></div>
+    <div class="field"><span class="field__label">Progress${steps.length ? " · from the checklist" : ""}</span>
+      <div class="pl-pct"><input type="range" min="0" max="100" step="5" value="${t.progress}" data-f="progress" aria-label="Progress in percent"${steps.length ? " disabled" : ""}><output>${t.progress}%</output></div>
+      ${steps.length ? "" : `<div class="pl-pct__steps">${[0, 25, 50, 75, 100].map((p) => `<button class="btn btn--ghost btn--sm" type="button" data-pct="${p}">${p}%</button>`).join("")}</div>`}</div>
+    <div class="field"><span class="field__label">Checklist${steps.length ? ` · ${core.stepText(t)}` : ""}</span>
+      <ul class="pl-steps">${steps.map((s) => `<li class="pl-step${s.done ? " is-done" : ""}" data-step="${s.id}">
+        <input type="checkbox" data-step-toggle${s.done ? " checked" : ""} aria-label="Done: ${esc(s.text)}">
+        <input class="pl-step__text" data-step-text value="${esc(s.text)}" maxlength="200" aria-label="Step">
+        <button class="pl-act pl-act--danger" type="button" data-step-del title="Remove this step">${icon("x")}</button></li>`).join("")}</ul>
+      <input class="input" data-step-new maxlength="200" placeholder="+ Add a step, press Enter" aria-label="Add a checklist step"></div>
     <div class="pl-detail__row">
       <label class="field"><span class="field__label">List</span><select class="select" data-f="list">${core.listTree().map(({ list: x, depth }) => opt(x.id, "  ".repeat(depth) + x.name, t.list)).join("")}</select></label>
       <label class="field"><span class="field__label">Priority</span><select class="select" data-f="priority">${core.PRIORITY.map((x, i) => opt(String(i), x, String(t.priority || 0))).join("")}</select></label>
@@ -313,6 +377,7 @@ function select(id, { focus = false } = {}) {
   state.editing = null;
   $("list").querySelectorAll(".pl-task").forEach((r) => { const on = r.dataset.key === id; r.classList.toggle("is-selected", on); r.setAttribute("aria-selected", on); });
   $("list").querySelector(".is-selected")?.scrollIntoView({ block: "nearest" });
+  if (state.view === "week") renderWeek();
   renderDetail();
   if (focus) $("detail").querySelector("[data-f=title]")?.focus();
 }
@@ -362,6 +427,8 @@ function quickAdd(e) {
 }
 
 // ---------- lists: add, edit, move, recolour, delete ----------
+// Close the shared dialog through its Cancel button: the answer is then settled at once (a bare close() can settle late).
+const dismiss = (d) => d.querySelector("button[value=cancel]")?.click();
 const HUES = [0, 25, 45, 90, 140, 175, 200, 230, 265, 300, 330];
 async function listDialog(id = null, parent = null) {
   const l = id ? core.listById(id) : null;
@@ -376,7 +443,8 @@ async function listDialog(id = null, parent = null) {
     html: `<div class="stack pl-listedit">
       <label class="field"><span class="field__label">Name</span><input class="input" name="name" maxlength="40" value="${esc(l?.name || "")}" placeholder="e.g. BC Helmbloem" required></label>
       <label class="field"><span class="field__label">Inside</span><select class="select" name="parent"><option value="">— top level —</option>${parents.map(({ list: x, depth }) => opt(x.id, "  ".repeat(depth) + x.name, cur)).join("")}</select></label>
-      <div class="field"><span class="field__label">Colour</span><div class="pl-swatches" role="radiogroup">${HUES.map((h) => `<label class="pl-swatch list-hue" style="--h:${h}" title="Hue ${h}"><input type="radio" name="hue" value="${h}"${h === hue ? " checked" : ""} aria-label="Colour ${h}"></label>`).join("")}
+      <p class="small muted" data-shade${cur ? "" : " hidden"}>Colour: a shade of its top list's colour, set there, so a whole section stays one colour family.</p>
+      <div class="field" data-colour${cur ? " hidden" : ""}><span class="field__label">Colour (lists inside get shades of it)</span><div class="pl-swatches" role="radiogroup">${HUES.map((h) => `<label class="pl-swatch list-hue" style="--h:${h}" title="Hue ${h}"><input type="radio" name="hue" value="${h}"${h === hue ? " checked" : ""} aria-label="Colour ${h}"></label>`).join("")}
         <label class="pl-swatch pl-swatch--any list-hue" title="Any hue"><input type="range" name="huefine" min="0" max="359" value="${hue}" aria-label="Any colour"></label></div></div>
       <div class="pl-detail__row">
         <label class="field"><span class="field__label">Priority</span><select class="select" name="priority">${core.PRIORITY.map((x, i) => opt(String(i), x, String(l?.priority || 0))).join("")}</select></label>
@@ -396,12 +464,17 @@ async function listDialog(id = null, parent = null) {
     if (e.target.name === "huefine") { d.querySelectorAll("[name=hue]").forEach((r) => (r.checked = false)); paint(e.target.value); }
     if (e.target.name === "hue") { d.querySelector("[name=huefine]").value = e.target.value; paint(e.target.value); }
   }, { signal: ac.signal });
+  d.addEventListener("change", (e) => {
+    if (e.target.name !== "parent") return;
+    d.querySelector("[data-colour]").hidden = !!e.target.value;
+    d.querySelector("[data-shade]").hidden = !e.target.value;
+  }, { signal: ac.signal });
   d.addEventListener("click", (e) => {
     const mv = e.target.closest("[data-move]")?.dataset.move;
     if (mv) { moveList(l.id, Number(mv)); return; }
     // close this dialog first, then open the next one once it is fully done
-    if (e.target.closest("[data-sub]")) { after = () => listDialog(null, l.id); d.close(); return; }
-    if (e.target.closest("[data-del]")) { after = () => deleteList(l.id); d.close(); }
+    if (e.target.closest("[data-sub]")) { after = () => listDialog(null, l.id); dismiss(d); return; }
+    if (e.target.closest("[data-del]")) { after = () => deleteList(l.id); dismiss(d); }
   }, { signal: ac.signal });
   let after = null;
   const ok = await done;
@@ -442,6 +515,47 @@ async function deleteList(id) {
     (ts) => ts.map((t) => (t.list === id ? { ...t, list: to, updated: new Date().toISOString() } : t)));
   if (state.view === id) setView(to);
 }
+// ---------- saved filters ----------
+async function filterDialog(id = null) {
+  const f = id ? core.filterById(id) : { name: "", lists: [], minPriority: 0, when: "any", q: "" };
+  const opt = (v, txt, sel) => `<option value="${esc(v)}"${v === sel ? " selected" : ""}>${esc(txt)}</option>`;
+  const done = ask({
+    title: id ? `Edit ${f.name}` : "New filter", ok: id ? "Save" : "Create", cancel: "Cancel",
+    html: `<div class="stack pl-listedit">
+      <label class="field"><span class="field__label">Name</span><input class="input" name="name" maxlength="40" value="${esc(f.name)}" placeholder="e.g. BC this week" required></label>
+      <div class="field"><span class="field__label">Lists (each with the lists inside; none ticked = every list)</span>
+        <div class="pl-checks">${core.listTree().map(({ list: l, depth }) => `<label class="pl-checkrow list-hue" style="${core.colorStyle(l.id)};--depth:${depth}"><input type="checkbox" name="lists" value="${l.id}"${f.lists.includes(l.id) ? " checked" : ""}><span class="pl-nav__dot"></span>${esc(l.name)}</label>`).join("")}</div></div>
+      <div class="pl-detail__row">
+        <label class="field"><span class="field__label">Priority at least</span><select class="select" name="minPriority">${core.PRIORITY.map((x, i) => opt(String(i), i ? x : "Any", String(f.minPriority))).join("")}</select></label>
+        <label class="field"><span class="field__label">When</span><select class="select" name="when">${Object.entries(core.WHEN).map(([k, x]) => opt(k, x, f.when)).join("")}</select></label>
+      </div>
+      <label class="field"><span class="field__label">Words (optional)</span><input class="input" name="q" maxlength="100" value="${esc(f.q)}" placeholder="e.g. vergadering"></label>
+      ${id ? '<div class="row"><span class="spacer"></span><button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-del>Delete filter</button></div>' : ""}
+    </div>`,
+  });
+  const d = document.querySelector("dialog.ask");
+  let del = false;
+  const ac = new AbortController();
+  done.finally(() => ac.abort());
+  d.addEventListener("click", (e) => { if (e.target.closest("[data-del]")) { del = true; dismiss(d); } }, { signal: ac.signal });
+  const ok = await done;
+  if (del) {
+    changeFilters(`Deleted filter ${f.name}`, (fs) => fs.filter((x) => x.id !== id));
+    if (state.view === `f:${id}`) setView("day");
+    toast(`Filter “${f.name}” deleted. Your tasks are untouched.`, { tone: "info", action: { label: "Undo", run: () => history.undo() } });
+    return;
+  }
+  if (!ok) return;
+  const name = d.querySelector("[name=name]").value.replace(/\s+/g, " ").trim().slice(0, 40);
+  if (!name) { toast("Enter a name.", { tone: "warn" }); return; }
+  const vals = { name, lists: [...d.querySelectorAll("[name=lists]:checked")].map((x) => x.value), minPriority: Number(d.querySelector("[name=minPriority]").value), when: d.querySelector("[name=when]").value, q: d.querySelector("[name=q]").value.trim() };
+  if (id) return changeFilters(`Filter ${name}`, (fs) => fs.map((x) => (x.id === id ? { ...x, ...vals } : x)));
+  let nid = core.slug(name) || "filter", n = 2;
+  while (core.filterById(nid)) nid = `${core.slug(name) || "filter"}-${n++}`;
+  changeFilters(`New filter ${name}`, (fs) => [...fs, { id: nid, ...vals }]);
+  setView(`f:${nid}`);
+}
+
 function cyclePriority(id) {
   const t = byId(id);
   const p = ((t.priority || 0) + 1) % 4;
@@ -517,7 +631,7 @@ function download(name, text, type) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-const KEYS = [["N or /", "Add a task"], ["0 – 9", "My Day, then each list"], ["↑ ↓ or J K", "Select a task"], ["Enter", "Open its details"], ["F2", "Rename in the list"], ["X or Space", "Done / not done"], ["T", "Add to or remove from My Day"], ["P · Shift+P", "Later: tomorrow · next week"], ["[ ]", "Progress −10% · +10%"], ["R", "Repeat: none, day, weekday, week, month"], ["!", "Priority: none, low, medium, high"], ["F", "Search all lists"], ["Alt+↑ ↓", "Move up or down"], ["Delete", "Move to the bin (in the bin: delete for good)"], ["U", "Restore from the bin"], ["Ctrl+Z · Ctrl+Y", "Undo · redo"], ["Esc", "Close the details"], ["?", "This list"]];
+const KEYS = [["N or /", "Add a task"], ["0 – 9", "My Day, then each list"], ["W", "The week: drag tasks onto days"], ["↑ ↓ or J K", "Select a task"], ["Enter", "Open its details"], ["F2", "Rename in the list"], ["X or Space", "Done / not done"], ["T", "Add to or remove from My Day"], ["P · Shift+P", "Later: tomorrow · next week"], ["[ ]", "Progress −10% · +10%"], ["R", "Repeat: none, day, weekday, week, month"], ["!", "Priority: none, low, medium, high"], ["F", "Search all lists"], ["Alt+↑ ↓", "Move up or down"], ["Delete", "Move to the bin (in the bin: delete for good)"], ["U", "Restore from the bin"], ["Ctrl+Z · Ctrl+Y", "Undo · redo"], ["Esc", "Close the details"], ["?", "This list"]];
 const QUICK = [["#vault", "list, by the start of its name (#mil, #pv, #eng, #bc, #mono, #shop…)"], ["!1 · !2 · !3", "priority high · medium · low"], ["today · tomorrow · fri · 2026-12-24", "due date (today also puts it on My Day)"], ["every day · weekdays · weekly · monthly · every 2 weeks", "repeat"], ["~30m · ~1h30m", "estimate"]];
 const showKeys = () => ask({ title: "Keyboard and quick add", ok: "Close", cancel: "", wide: true, html: `<dl class="pl-keys">${KEYS.map(([k, v]) => `<dt><kbd class="kbd">${esc(k)}</kbd></dt><dd>${esc(v)}</dd>`).join("")}</dl>
   <h3 class="small" style="margin-top:1rem">Quick add understands</h3><dl class="pl-keys">${QUICK.map(([k, v]) => `<dt><code>${esc(k)}</code></dt><dd>${esc(v)}</dd>`).join("")}</dl>` });
@@ -600,7 +714,10 @@ function bind() {
     if (tw) { state.collapsed.has(tw) ? state.collapsed.delete(tw) : state.collapsed.add(tw); store.set("collapsed", [...state.collapsed]); renderNav(); return; }
     const ed = e.target.closest("[data-edit-list]")?.dataset.editList;
     if (ed) return listDialog(ed);
-    if (e.target.closest("[data-new-list]")) return listDialog(null, core.listById(state.view) ? null : null);
+    const ef = e.target.closest("[data-edit-filter]")?.dataset.editFilter;
+    if (ef) return filterDialog(ef);
+    if (e.target.closest("[data-new-filter]")) return filterDialog();
+    if (e.target.closest("[data-new-list]")) return listDialog();
     const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view);
   });
   $("nav").addEventListener("contextmenu", (e) => { const r = e.target.closest("[data-list]"); if (r) { e.preventDefault(); listDialog(r.dataset.list); } });
@@ -620,7 +737,13 @@ function bind() {
   $("view-tools").addEventListener("click", async (e) => {
     const ed = e.target.closest("[data-edit-list]")?.dataset.editList;
     if (ed) return listDialog(ed);
+    const ef = e.target.closest("[data-edit-filter]")?.dataset.editFilter;
+    if (ef) return filterDialog(ef);
     const t = e.target.closest("[data-tool]")?.dataset.tool;
+    if (t === "wprev" || t === "wnext" || t === "wnow") {
+      state.weekStart = t === "wnow" ? core.weekStart(state.today) : core.addDays(state.weekStart, t === "wprev" ? -7 : 7);
+      return renderList();
+    }
     if (t === "done") { state.showDone = !state.showDone; renderList(); }
     if (t === "empty") {
       const n = state.tasks.filter((x) => x.deleted_at).length;
@@ -640,11 +763,35 @@ function bind() {
   });
   $("view-tools").addEventListener("keydown", (e) => { if (e.target.id === "search" && e.key === "Escape") { e.stopPropagation(); state.q = ""; render(); $("list").focus(); } });
 
+  // the week: click to select, tick to finish, drag between days (or back to "not planned")
+  const wk = $("week");
+  wk.addEventListener("click", (e) => {
+    const add = e.target.closest("[data-add-day]")?.dataset.addDay;
+    if (add) { $("quick-input").value = ` ${add}`; $("quick-input").focus(); $("quick-input").setSelectionRange(0, 0); quickPreview(); return; }
+    const card = e.target.closest(".pl-card");
+    if (!card || card.hasAttribute("data-round")) return;
+    if (e.target.closest("[data-a=done]")) return toggleDone(card.dataset.key);
+    state.sel = card.dataset.key; renderWeek(); renderDetail();
+  });
+  wk.addEventListener("dragstart", (e) => {
+    const card = e.target.closest(".pl-card");
+    if (!card) return;
+    e.dataTransfer.setData(ROW, card.dataset.key);
+    e.dataTransfer.effectAllowed = "move";
+    card.classList.add("is-dragging");
+  });
+  wk.addEventListener("dragend", () => wk.querySelectorAll(".is-dragging, .is-over").forEach((x) => x.classList.remove("is-dragging", "is-over")));
+  const dropZone = (e) => (e.dataTransfer?.types.includes(ROW) ? e.target.closest("[data-day]") : null);
+  wk.addEventListener("dragover", (e) => { const z = dropZone(e); if (!z || z.classList.contains("is-past")) return; e.preventDefault(); wk.querySelectorAll(".is-over").forEach((x) => x !== z && x.classList.remove("is-over")); z.classList.add("is-over"); });
+  wk.addEventListener("drop", (e) => { const z = dropZone(e); if (!z) return; e.preventDefault(); z.classList.remove("is-over"); planTask(e.dataTransfer.getData(ROW), z.dataset.day || null); });
+
   // details panel: text saves when you leave the field, choices at once
   const d = $("detail");
   d.addEventListener("click", (e) => {
     const id = state.sel, a = e.target.closest("[data-d]")?.dataset.d, pct = e.target.closest("[data-pct]")?.dataset.pct;
     if (pct != null) return setPct(id, Number(pct));
+    const step = e.target.closest("[data-step]")?.dataset.step;
+    if (step && e.target.closest("[data-step-del]")) return stepAct(id, "removed a step", (x, now) => core.removeStep(x, step, now));
     if (a === "close") { state.sel = null; render(); $("list").focus(); }
     if (a === "done") toggleDone(id);
     if (a === "day") toggleDay(id);
@@ -654,6 +801,9 @@ function bind() {
   d.addEventListener("input", (e) => { if (e.target.dataset.f === "progress") e.target.nextElementSibling.textContent = `${e.target.value}%`; });
   d.addEventListener("change", (e) => {
     const f = e.target.dataset.f, id = state.sel, t = byId(id);
+    const step = e.target.closest("[data-step]")?.dataset.step;
+    if (step && e.target.matches("[data-step-toggle]")) return stepAct(id, "ticked a step", (x, now) => core.toggleStep(x, step, now));
+    if (step && e.target.matches("[data-step-text]")) return stepAct(id, "renamed a step", (x, now) => core.renameStep(x, step, e.target.value, now));
     if (!f || !t) return;
     let v = e.target.value;
     if (f === "progress") return setPct(id, Number(v));
@@ -665,7 +815,17 @@ function bind() {
     if (JSON.stringify(v) === JSON.stringify(t[f])) return;
     update(id, `${t.title}: ${f.replace("_min", "")}`, (x) => ({ ...x, [f]: v, ...(f === "repeat" && v && !x.due ? { due: state.today } : {}), ...(f === "list" ? { order: Date.now() } : {}), updated: new Date().toISOString() }));
   });
-  d.addEventListener("keydown", (e) => { if (e.target.dataset.f === "title" && e.key === "Enter") { e.preventDefault(); e.target.blur(); } });
+  d.addEventListener("keydown", (e) => {
+    if (e.target.dataset.f === "title" && e.key === "Enter") { e.preventDefault(); e.target.blur(); }
+    if (e.target.matches("[data-step-text]") && e.key === "Enter") { e.preventDefault(); e.target.blur(); }
+    if (e.target.matches("[data-step-new]") && e.key === "Enter") {
+      e.preventDefault();
+      const v = e.target.value.trim();
+      if (!v) return;
+      stepAct(state.sel, "added a step", (x, now) => core.addStep(x, v, now));
+      $("detail").querySelector("[data-step-new]")?.focus();
+    }
+  });
 
   // menu
   $("menu-btn").addEventListener("click", () => { const m = $("more-menu"); m.hidden = !m.hidden; $("menu-btn").setAttribute("aria-expanded", String(!m.hidden)); if (!m.hidden) m.querySelector("button").focus(); });
@@ -690,6 +850,7 @@ function bind() {
     if (k === "n" || k === "/") return run(() => $("quick-input").focus());
     if (k === "?") return run(showKeys);
     if (k === "f" || k === "F") return run(() => $("search")?.focus());
+    if (k === "w" || k === "W") return run(() => setView("week"));
     if (/^[0-9]$/.test(k) && !e.altKey) { const v = VIEWS().find((x) => keyOf(x.id) === k); if (v) return run(() => setView(v.id)); }
     if (e.altKey && (k === "ArrowUp" || k === "ArrowDown") && id) {
       return run(() => { const rows = visible(), i = rows.findIndex((t) => t.id === id), j = i + (k === "ArrowUp" ? -1 : 2); if (i < 0 || j < 0 || j > rows.length) return; reorder(id, rows[j]?.id ?? null); });

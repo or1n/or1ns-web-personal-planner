@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="/shared/design/tokens.css?v=2">
 <link rel="stylesheet" href="/shared/design/layout.css?v=2">
 <link rel="stylesheet" href="/shared/design/components.css?v=7">
-<link rel="stylesheet" href="css/app.css?v=3">
+<link rel="stylesheet" href="css/app.css?v=4">
 </head>
 <body>
 <div class="frame">
@@ -58,6 +58,7 @@
       </header>
       <div class="pl-dayprog" id="dayprog" hidden><div class="pl-dayprog__bar"><span id="dayprog-fill"></span></div><span id="dayprog-text" class="small"></span></div>
       <ul class="pl-list" id="list" role="listbox" aria-label="Tasks" aria-multiselectable="false" tabindex="0"></ul>
+      <div id="week" hidden></div>
       <div class="pl-empty" id="empty" hidden></div>
       <section class="pl-suggest" id="suggest" hidden aria-label="Add to your day">
         <h3 class="small">Add from your lists <span class="muted">· click or press <kbd class="kbd">T</kbd> on a task</span></h3>
@@ -68,6 +69,6 @@
     <aside class="pl-detail" id="detail" aria-label="Task details" hidden></aside>
   </div>
 </div>
-<script type="module" src="js/app.mjs?v=4"></script>
+<script type="module" src="js/app.mjs?v=5"></script>
 </body>
 </html>
