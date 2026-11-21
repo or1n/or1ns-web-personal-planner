@@ -170,6 +170,24 @@ test("saved filters", () => {
   assert.deepEqual(c.cleanFilters([]), []);
 });
 
+test("calendar: parse, repeats, tasks from events, sync", () => {
+  const ics = ["BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:a1", "DTSTART;TZID=Europe/Amsterdam:20261203T091500", "DTEND;TZID=Europe/Amsterdam:20261203T094500",
+    "SUMMARY:Bloedafname\\, ziekenhuis", "LOCATION:Ziekenhuis", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:w1", "DTSTART;VALUE=DATE:20261123", "DTEND;VALUE=DATE:20261124", "SUMMARY:Gym", "RRULE:FREQ=WEEKLY;BYDAY=MO,TH;COUNT=4", "EXDATE;VALUE=DATE:20261126", "END:VEVENT",
+    "BEGIN:VEVENT", "UID:x", "DTSTART:20261201T100000Z", "SUMMARY:Gone", "STATUS:CANCELLED", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+  const ev = c.parseICS(ics);
+  assert.equal(ev.length, 2);
+  assert.equal(ev[0].title, "Bloedafname, ziekenhuis"); assert.equal(ev[0].time, "09:15"); assert.equal(ev[0].endTime, "09:45");
+  assert.equal(ev[1].end, "2026-11-23");
+  const all = c.expandEvents(ev, "2026-11-20", "2026-12-31");
+  assert.deepEqual(all.filter((e) => e.series === "w1").map((e) => e.start), ["2026-11-23", "2026-11-30", "2026-12-03"]);
+  c.setLists(c.DEFAULT_LISTS);
+  const t = c.taskFromEvent(ev[0], "quick", { now });
+  assert.equal(t.due, "2026-12-03"); assert.match(t.notes, /09:15/); assert.equal(c.cleanTask(t).ext.uid, "a1");
+  const [synced, n] = c.syncFromEvents([t], [{ ...ev[0], start: "2026-12-05", title: "Bloedafname" }], { now });
+  assert.equal(n, 1); assert.equal(synced[0].due, "2026-12-05"); assert.equal(synced[0].title, "Bloedafname");
+});
+
 test("cleanLists repairs bad trees and keeps own lists", () => {
   const l = c.cleanLists([{ id: "a", name: "A", parent: "b" }, { id: "b", name: "B", parent: "a" }, { id: "c", name: "", parent: null }, { name: "My Club", hue: 400, priority: 9 }]);
   assert.equal(l.length, 3);

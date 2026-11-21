@@ -34,23 +34,37 @@ const icon = (n, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidd
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json", "x-planner-app": "1" }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(j.error || `Request failed (${r.status})`);
+  if (!r.ok) throw Object.assign(new Error(j.error || `Request failed (${r.status})`), { status: r.status, data: j });
   return j;
 }
+// Saves are quiet and batched (250 ms). Each carries `base`, the version this page last saw; if Claude, MCP or another
+// tab changed the data in between, the server answers 409 and the page reloads the latest instead of overwriting it.
 let saveTimer = 0, saveLabel = "", saving = Promise.resolve(), pending = false;
 function save(label) {
   saveLabel = label;
   pending = true;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    pending = false;
-    const body = { profile: state.profile, lists: state.lists, filters: state.filters, tasks: state.tasks, label: saveLabel };
-    saving = saving.then(() => api("/api/tasks", body)).catch((e) => toast(`Not saved: ${e.message}`, { tone: "bad" }));
-  }, 250);
+  saveTimer = setTimeout(flush, 250);
+}
+function flush() {
+  clearTimeout(saveTimer);
+  if (!pending) return saving;
+  pending = false;
+  const label = saveLabel;
+  saving = saving.then(() => api("/api/tasks", { profile: state.profile, base: state.saved, lists: state.lists, filters: state.filters, tasks: state.tasks, label }))
+    .then((r) => { state.saved = r.saved; })
+    .catch(async (e) => {
+      if (e.status !== 409) return toast(`Not saved: ${e.message}`, { tone: "bad" });
+      await load(state.profile);
+      history.reset();
+      render();
+      toast("Your planner was changed somewhere else (another tab, Claude or MCP), so the latest version is shown.", { tone: "warn", timeout: 6000 });
+    });
+  return saving;
 }
 async function load(id) {
   const s = await api(`/api/state${id ? `?profile=${encodeURIComponent(id)}` : ""}`);
-  Object.assign(state, { profiles: s.profiles, profile: s.profile, tasks: s.tasks, lists: core.setLists(s.lists), filters: core.setFilters(s.filters), sel: null, editing: null, q: "" });
+  Object.assign(state, { profiles: s.profiles, profile: s.profile, tasks: s.tasks, lists: core.setLists(s.lists), filters: core.setFilters(s.filters), saved: s.saved, sel: null, editing: null, q: "" });
   if (!VIEWS().some((v) => v.id === state.view)) state.view = "day";
 }
 
@@ -269,6 +283,7 @@ function renderList() {
   const week = state.view === "week" && !state.q;
   $("list").hidden = week;
   $("week").hidden = !week;
+  renderDayEvents();
   if (week) { $("empty").hidden = true; $("suggest").hidden = true; renderWeek(); return; }
   if (state.sel && !rows.some((t) => t.id === state.sel)) state.sel = null;
   $("list").innerHTML = rows.map((t) => rowHtml(t)).join("");
@@ -304,11 +319,14 @@ function renderWeek() {
   const days = core.weekPlan(state.tasks, state.weekStart, state.today);
   const free = core.unplanned(state.tasks).sort((a, b) => (b.priority || 0) - (a.priority || 0) || (core.listById(b.list)?.priority || 0) - (core.listById(a.list)?.priority || 0));
   if (state.sel && !state.tasks.some((t) => t.id === state.sel && !t.deleted_at)) state.sel = null;
+  const have = importedUids();
   $("week").innerHTML = `<div class="pl-week">${days.map((d) => {
     const past = d.day < state.today, today = d.day === state.today, open = d.tasks.filter((t) => !t.done_at).length;
+    const ev = eventsOn(d.day);
     return `<section class="pl-day${today ? " is-today" : ""}${past ? " is-past" : ""}" data-day="${d.day}" aria-label="${esc(fmtDay(d.day, { weekday: "long", day: "numeric", month: "long" }))}">
       <header class="pl-day__head"><strong>${esc(fmtDay(d.day, { weekday: "short" }))}</strong> <span>${esc(fmtDay(d.day, { day: "numeric", month: "short" }))}</span>
         <span class="pl-day__sum small muted">${open ? `${open}${d.minutes ? ` · ${esc(minText(d.minutes))}` : ""}` : ""}</span></header>
+      ${ev.length ? `<ul class="pl-events">${ev.map((e) => eventHtml(e, have)).join("")}</ul>` : ""}
       <ul class="pl-day__list">${d.tasks.map(cardHtml).join("")}</ul>
       ${past ? "" : `<button class="pl-day__add" type="button" data-add-day="${d.day}" title="Add a task on this day">+</button>`}</section>`;
   }).join("")}</div>
@@ -623,6 +641,9 @@ async function switchProfile(id) {
   history.reset();
   renderProfile();
   render();
+  chat.msgs = [];
+  await loadSettings();
+  await loadEvents();
 }
 
 // ---------- menu: calendar, export, import, history, keys ----------
@@ -631,7 +652,7 @@ function download(name, text, type) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-const KEYS = [["N or /", "Add a task"], ["0 – 9", "My Day, then each list"], ["W", "The week: drag tasks onto days"], ["↑ ↓ or J K", "Select a task"], ["Enter", "Open its details"], ["F2", "Rename in the list"], ["X or Space", "Done / not done"], ["T", "Add to or remove from My Day"], ["P · Shift+P", "Later: tomorrow · next week"], ["[ ]", "Progress −10% · +10%"], ["R", "Repeat: none, day, weekday, week, month"], ["!", "Priority: none, low, medium, high"], ["F", "Search all lists"], ["Alt+↑ ↓", "Move up or down"], ["Delete", "Move to the bin (in the bin: delete for good)"], ["U", "Restore from the bin"], ["Ctrl+Z · Ctrl+Y", "Undo · redo"], ["Esc", "Close the details"], ["?", "This list"]];
+const KEYS = [["N or /", "Add a task"], ["0 – 9", "My Day, then each list"], ["W", "The week: drag tasks onto days"], ["C", "Ask Claude"], ["↑ ↓ or J K", "Select a task"], ["Enter", "Open its details"], ["F2", "Rename in the list"], ["X or Space", "Done / not done"], ["T", "Add to or remove from My Day"], ["P · Shift+P", "Later: tomorrow · next week"], ["[ ]", "Progress −10% · +10%"], ["R", "Repeat: none, day, weekday, week, month"], ["!", "Priority: none, low, medium, high"], ["F", "Search all lists"], ["Alt+↑ ↓", "Move up or down"], ["Delete", "Move to the bin (in the bin: delete for good)"], ["U", "Restore from the bin"], ["Ctrl+Z · Ctrl+Y", "Undo · redo"], ["Esc", "Close the details"], ["?", "This list"]];
 const QUICK = [["#vault", "list, by the start of its name (#mil, #pv, #eng, #bc, #mono, #shop…)"], ["!1 · !2 · !3", "priority high · medium · low"], ["today · tomorrow · fri · 2026-12-24", "due date (today also puts it on My Day)"], ["every day · weekdays · weekly · monthly · every 2 weeks", "repeat"], ["~30m · ~1h30m", "estimate"]];
 const showKeys = () => ask({ title: "Keyboard and quick add", ok: "Close", cancel: "", wide: true, html: `<dl class="pl-keys">${KEYS.map(([k, v]) => `<dt><kbd class="kbd">${esc(k)}</kbd></dt><dd>${esc(v)}</dd>`).join("")}</dl>
   <h3 class="small" style="margin-top:1rem">Quick add understands</h3><dl class="pl-keys">${QUICK.map(([k, v]) => `<dt><code>${esc(k)}</code></dt><dd>${esc(v)}</dd>`).join("")}</dl>` });
@@ -639,6 +660,8 @@ async function menuAction(act) {
   $("more-menu").hidden = true;
   $("menu-btn").setAttribute("aria-expanded", "false");
   if (act === "keys") return showKeys();
+  if (act === "claude") return claudeDialog();
+  if (act === "calendar") return calendarDialog();
   if (act === "ics") {
     await saving;
     location.href = `/api/calendar.ics?profile=${encodeURIComponent(state.profile)}`;
@@ -883,17 +906,220 @@ function bind() {
   addEventListener("pagehide", () => {
     if (!pending) return;
     clearTimeout(saveTimer);
-    fetch("/api/tasks", { method: "POST", keepalive: true, headers: { "content-type": "application/json", "x-planner-app": "1" }, body: JSON.stringify({ profile: state.profile, tasks: state.tasks, label: saveLabel }) });
+    fetch("/api/tasks", { method: "POST", keepalive: true, headers: { "content-type": "application/json", "x-planner-app": "1" }, body: JSON.stringify({ profile: state.profile, base: state.saved, lists: state.lists, filters: state.filters, tasks: state.tasks, label: saveLabel }) });
   });
+}
+
+// ---------- settings: Claude key, linked calendar, feed ----------
+const settings = { claude: { set: false }, calendar: { linked: false, list: "quick", autoImport: false }, feed: null };
+async function loadSettings() {
+  try { Object.assign(settings, await api(`/api/settings?profile=${encodeURIComponent(state.profile)}`)); } catch {}
+  $("chat-sub").textContent = settings.claude.set ? `${settings.claude.model} · your key ${settings.claude.hint}` : "Add your Claude API key to start";
+}
+const saveSettings = async (patch) => { Object.assign(settings, await api("/api/settings", { profile: state.profile, ...patch })); await loadSettings(); };
+
+async function claudeDialog() {
+  const s = settings.claude;
+  const done = ask({
+    title: "Claude assistant", ok: "Save", cancel: "Close", wide: true,
+    html: `<div class="stack pl-listedit">
+      <p>Tell Claude in plain words what to do with your planner: “plan my day”, “add the steps for the nieuwsbrief”, “what is late?”. It reads and changes your lists, tasks, checklists and week plan (never deletes for good) and can read your linked calendar.</p>
+      <p class="small muted">Status: ${s.set ? `<strong>key saved</strong> (${esc(s.hint)}), model ${esc(s.model)}` : "<strong>no key yet</strong>"}</p>
+      <ol class="small pl-steps-howto">
+        <li>Sign in at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">console.anthropic.com → API keys</a> and create a key (it starts with <code>sk-ant-</code>).</li>
+        <li>Add a little credit under Billing; you pay Anthropic only for what you use. A typical request costs a few cents.</li>
+        <li>Paste the key below. It is checked, then stored encrypted on this server; the page never sees it again.</li>
+      </ol>
+      <label class="field"><span class="field__label">Claude API key</span><input class="input" name="key" type="password" autocomplete="off" spellcheck="false" placeholder="${s.set ? "Leave empty to keep the saved key" : "sk-ant-…"}"></label>
+      ${s.set ? '<div class="row"><span class="spacer"></span><button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-remove>Remove my key</button></div>' : ""}
+      <p class="small muted">Why your own key: Planner is free and open source, so everyone uses their own Claude account and nobody pays for anyone else. Claude.ai chat subscriptions cannot be used by other apps; an API key is the standard way.</p>
+    </div>`,
+  });
+  const d = document.querySelector("dialog.ask");
+  let remove = false;
+  const ac = new AbortController();
+  done.finally(() => ac.abort());
+  d.addEventListener("click", (e) => { if (e.target.closest("[data-remove]")) { remove = true; dismiss(d); } }, { signal: ac.signal });
+  const ok = await done;
+  const key = d.querySelector("[name=key]")?.value.trim();
+  try {
+    if (remove) { await saveSettings({ claudeKey: "" }); toast("Your key is removed.", { tone: "info" }); return; }
+    if (!ok || !key) return;
+    toast("Checking the key with Claude…", { timeout: 2000 });
+    await saveSettings({ claudeKey: key });
+    toast("Key saved. Press C or “Ask Claude” to start.", { tone: "good" });
+  } catch (e) { toast(e.message, { tone: "bad", timeout: 8000 }); }
+}
+
+async function calendarDialog() {
+  const c = settings.calendar;
+  const opt = (v, txt, sel) => `<option value="${esc(v)}"${v === sel ? " selected" : ""}>${esc(txt)}</option>`;
+  const feedAbs = settings.feed ? `${location.origin}${settings.feed}` : "";
+  const done = ask({
+    title: "Calendar (Proton Calendar or any .ics link)", ok: "Save", cancel: "Close", wide: true,
+    html: `<div class="stack pl-listedit">
+      <h3 class="small">1 · Proton → Planner (read, show, turn into tasks)</h3>
+      <p class="small">Proton Calendar has no API and no CalDAV, so apps cannot log in to it. Proton can share a calendar as a private, read-only link; Planner reads that link. In Proton Calendar on the web:
+        <strong>Settings → Calendars → (your calendar) → Share → Share with anyone → Create link → Full view → Copy link</strong>.</p>
+      <label class="field"><span class="field__label">Calendar link ${c.linked ? `(linked: ${esc(c.host)})` : ""}</span><input class="input" name="url" type="password" autocomplete="off" spellcheck="false" placeholder="${c.linked ? "Leave empty to keep the linked calendar" : "https://calendar.proton.me/api/calendar/v1/url/…"}"></label>
+      <div class="pl-detail__row">
+        <label class="field"><span class="field__label">New tasks from events go to</span><select class="select" name="list">${core.listTree().map(({ list: l, depth }) => opt(l.id, "  ".repeat(depth) + l.name, c.list)).join("")}</select></label>
+        <label class="check pl-check-row"><input type="checkbox" name="auto"${c.autoImport ? " checked" : ""}> Turn every event of the next 14 days into a task by itself</label>
+      </div>
+      <p class="small muted">Events show in My Day and the Week (with + to make a task). Tasks made from events follow later changes of time and title. The link is a secret: it is stored encrypted on this server. Proton updates what it shares within minutes; Planner re-reads it every 10 minutes and on “Refresh”.</p>
+      ${c.linked ? '<div class="row"><button type="button" class="btn btn--ghost btn--sm" data-refresh>Refresh now</button><span class="spacer"></span><button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-unlink>Unlink calendar</button></div>' : ""}
+      <h3 class="small">2 · Planner → Proton (your tasks in your calendar)</h3>
+      <p class="small">Proton can subscribe to a calendar link: <strong>Proton Calendar → + Add calendar → Add calendar from URL</strong>. It shows your open tasks with a due date as all-day events and refreshes them every few hours (Proton's schedule). Proton must be able to reach the link, so this works once Planner runs on a public address (see README → Publishing). Until then: download the .ics and import it in Proton (Settings → Import).</p>
+      ${feedAbs ? `<label class="field"><span class="field__label">Your secret subscribe link</span><input class="input" readonly value="${esc(feedAbs)}" data-feed></label>` : ""}
+      <div class="row"><button type="button" class="btn btn--ghost btn--sm" data-feed-new>${feedAbs ? "Make a new link (the old one stops)" : "Make a subscribe link"}</button>
+        ${feedAbs ? '<button type="button" class="btn btn--ghost btn--sm" data-copy>Copy</button><button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-feed-off>Turn off</button>' : ""}
+        <span class="spacer"></span><button type="button" class="btn btn--ghost btn--sm" data-ics>Download .ics</button></div>
+    </div>`,
+  });
+  const d = document.querySelector("dialog.ask");
+  let after = null;
+  const ac = new AbortController();
+  done.finally(() => ac.abort());
+  d.addEventListener("click", (e) => {
+    if (e.target.closest("[data-refresh]")) { after = () => loadEvents({ force: true, say: true }); dismiss(d); }
+    if (e.target.closest("[data-unlink]")) { after = async () => { await saveSettings({ calendarUrl: "" }); state.events = []; render(); toast("Calendar unlinked.", { tone: "info" }); }; dismiss(d); }
+    if (e.target.closest("[data-feed-new]")) { after = async () => { await saveSettings({ feed: "new" }); calendarDialog(); }; dismiss(d); }
+    if (e.target.closest("[data-feed-off]")) { after = async () => { await saveSettings({ feed: "off" }); toast("Subscribe link turned off.", { tone: "info" }); }; dismiss(d); }
+    if (e.target.closest("[data-copy]")) navigator.clipboard?.writeText(d.querySelector("[data-feed]").value).then(() => toast("Link copied.", { tone: "good", timeout: 1500 }));
+    if (e.target.closest("[data-ics]")) menuAction("ics");
+  }, { signal: ac.signal });
+  const ok = await done;
+  try {
+    if (after) return await after();
+    if (!ok) return;
+    const url = d.querySelector("[name=url]").value.trim();
+    const patch = { calendarList: d.querySelector("[name=list]").value, autoImport: d.querySelector("[name=auto]").checked };
+    if (url) { patch.calendarUrl = url; toast("Reading the calendar…", { timeout: 2000 }); }
+    await saveSettings(patch);
+    await loadEvents({ say: !!url });
+  } catch (e) { toast(e.message, { tone: "bad", timeout: 8000 }); }
+}
+
+// ---------- calendar events in My Day and the Week ----------
+state.events = [];
+async function loadEvents({ force = false, say = false } = {}) {
+  if (!settings.calendar.linked) { state.events = []; return; }
+  try {
+    const r = await api(`/api/calendar/events?profile=${encodeURIComponent(state.profile)}${force ? "&force=1" : ""}`);
+    state.events = r.events || [];
+    // tasks made from events follow changes of title and date; with auto-import, new events become tasks
+    const [synced, n] = core.syncFromEvents(state.tasks, state.events);
+    const have = new Set(state.tasks.filter((t) => t.ext).map((t) => t.ext.uid));
+    const fresh = settings.calendar.autoImport ? state.events.filter((e) => !have.has(e.uid) && e.start >= state.today && e.start <= core.addDays(state.today, 14)) : [];
+    if (n || fresh.length) {
+      const list = core.listById(settings.calendar.list) ? settings.calendar.list : "quick";
+      change(`Calendar: ${n} updated, ${fresh.length} added`, () => [...synced, ...fresh.map((e) => core.taskFromEvent(e, list))]);
+    } else render();
+    if (say) toast(`Calendar read: ${state.events.filter((e) => e.start >= state.today).length} upcoming events${n || fresh.length ? ` · ${n} tasks updated, ${fresh.length} added` : ""}.`, { tone: "good" });
+  } catch (e) { if (say || force) toast(`Calendar: ${e.message}`, { tone: "bad", timeout: 7000 }); }
+}
+const eventsOn = (day) => state.events.filter((e) => e.start <= day && e.end >= day);
+const importedUids = () => new Set(state.tasks.filter((t) => t.ext && !t.deleted_at).map((t) => t.ext.uid));
+function eventHtml(e, have) {
+  const when = e.time ? `${e.time}${e.endTime ? `–${e.endTime}` : ""}` : "All day";
+  const done = have.has(e.uid);
+  return `<li class="pl-ev" title="${esc([e.title, when, e.location, e.notes].filter(Boolean).join("\n"))}">
+    <span class="pl-ev__time">${esc(when)}</span><span class="pl-ev__title">${esc(e.title)}</span>
+    ${done ? '<span class="pl-ev__done" title="Already a task">✓</span>' : `<button class="pl-act" type="button" data-ev-import="${esc(e.uid)}" title="Make it a task">+</button>`}</li>`;
+}
+function importEvent(uid) {
+  const e = state.events.find((x) => x.uid === uid);
+  if (!e || importedUids().has(uid)) return;
+  const list = core.listById(settings.calendar.list) ? settings.calendar.list : "quick";
+  const t = core.taskFromEvent(e, list);
+  change(`From calendar: ${e.title}`, (ts) => [...ts, t]);
+  toast(`“${e.title}” is now a task in ${core.listPath(list)}.`, { tone: "good", timeout: 2500 });
+}
+function renderDayEvents() {
+  const box = $("dayevents"), ev = state.view === "day" && !state.q ? eventsOn(state.today) : [];
+  box.hidden = !ev.length;
+  if (ev.length) { const have = importedUids(); box.innerHTML = ev.map((e) => eventHtml(e, have)).join(""); }
+}
+
+// ---------- Ask Claude ----------
+const chat = { msgs: [], busy: false };
+const fmtChat = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/^\s*[-•] (.*)$/gm, "<span class=\"pl-chat__li\">• $1</span>").replace(/\n/g, "<br>");
+const CHAT_TRY = ["Plan my day in a logical order", "What is late, and what should I do first?", "Plan this week around my calendar", "Add checklist steps to my biggest task"];
+function renderChat() {
+  const log = $("chat-log");
+  log.innerHTML = (chat.msgs.length ? chat.msgs.map((m) => `<div class="pl-msg pl-msg--${m.role}${m.error ? " pl-msg--error" : ""}">${fmtChat(m.text)}${m.tools?.length ? `<div class="pl-msg__tools small muted">${esc([...new Set(m.tools)].join(" · "))}</div>` : ""}</div>`).join("")
+    : `<div class="pl-chat__intro small"><p>Say what Claude should do with your planner. It can add, change, plan and tick off tasks, edit checklists and read your linked calendar. Every change can be undone (Ctrl+Z).</p>${settings.claude.set ? "" : '<p><button class="btn btn--primary btn--sm" type="button" data-chat="key">Add your Claude API key</button></p>'}</div>`)
+    + (chat.busy ? '<div class="pl-msg pl-msg--assistant pl-msg--busy">Claude is working<span class="pl-dots"></span></div>' : "")
+    + (!chat.busy && settings.claude.set ? `<div class="pl-chat__try">${CHAT_TRY.map((x) => `<button class="chip" type="button" data-try="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : "");
+  log.scrollTop = log.scrollHeight;
+  $("chat-send").disabled = chat.busy;
+}
+function openChat(open = $("chat").hidden) {
+  $("chat").hidden = !open;
+  $("chat-btn").setAttribute("aria-expanded", String(open));
+  document.body.classList.toggle("has-chat", open);
+  if (open) { renderChat(); $("chat-input").focus(); }
+}
+async function sendChat(text) {
+  text = text.trim();
+  if (!text || chat.busy) return;
+  if (!settings.claude.set) { renderChat(); return claudeDialog(); }
+  chat.msgs.push({ role: "user", text });
+  chat.busy = true;
+  renderChat();
+  await flush();
+  try {
+    const r = await api("/api/assistant", { profile: state.profile, messages: chat.msgs.filter((m) => !m.error).map(({ role, text }) => ({ role, text })) });
+    chat.msgs.push({ role: "assistant", text: r.reply, tools: r.tools });
+    if (r.changed) await takeExternal(`Claude: ${text.slice(0, 50)}`);
+  } catch (e) {
+    chat.msgs.push({ role: "assistant", text: e.message, error: true });
+    if (e.data?.changed) await takeExternal(`Claude: ${text.slice(0, 50)}`);
+  }
+  chat.busy = false;
+  renderChat();
+}
+/** Show what Claude (or MCP) saved, as one undo step: Ctrl+Z puts the planner back as it was before. */
+async function takeExternal(label) {
+  const s = await api(`/api/state?profile=${encodeURIComponent(state.profile)}`);
+  history.record(label);
+  Object.assign(state, { tasks: s.tasks, lists: core.setLists(s.lists), filters: core.setFilters(s.filters), saved: s.saved });
+  render();
+  toast(`${label.slice(0, 60)} · done`, { tone: "good", timeout: 5000, action: { label: "Undo", run: () => history.undo() } });
+}
+function bindExtras() {
+  $("chat-btn").addEventListener("click", () => openChat());
+  $("chat").addEventListener("click", (e) => {
+    const a = e.target.closest("[data-chat]")?.dataset.chat, t = e.target.closest("[data-try]")?.dataset.try;
+    if (a === "close") openChat(false);
+    if (a === "clear") { chat.msgs = []; renderChat(); $("chat-input").focus(); }
+    if (a === "key") claudeDialog();
+    if (t) sendChat(t);
+  });
+  $("chat-form").addEventListener("submit", (e) => { e.preventDefault(); const i = $("chat-input"); const v = i.value; i.value = ""; sendChat(v); });
+  $("chat-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("chat-form").requestSubmit(); }
+    if (e.key === "Escape") { e.stopPropagation(); openChat(false); $("list").focus(); }
+  });
+  for (const host of [$("dayevents"), $("week")]) host.addEventListener("click", (e) => { const u = e.target.closest("[data-ev-import]")?.dataset.evImport; if (u) { e.stopPropagation(); importEvent(u); } });
+  document.addEventListener("keydown", (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]") || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+    if (e.key === "c" || e.key === "C") { e.preventDefault(); openChat(); }
+  });
+  // re-read the calendar every 10 minutes while the page is open and visible
+  setInterval(() => { if (document.visibilityState === "visible") loadEvents(); }, 10 * 60e3);
 }
 
 // ---------- start ----------
 bind();
+bindExtras();
 try {
   await load();
   renderProfile();
   render();
   $("list").focus();
+  await loadSettings();
+  await loadEvents();
 } catch (e) {
   toast(`Could not load: ${e.message}`, { tone: "bad" });
 }

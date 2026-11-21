@@ -6,9 +6,14 @@ title Planner server
 cd /d "%~dp0"
 where node >nul 2>nul
 if errorlevel 1 (
-  echo Node.js was not found. Install Node.js 18 or newer from https://nodejs.org and start this file again.
+  echo Node.js was not found. Install Node.js 20 or newer from https://nodejs.org and start this file again.
   pause
   exit /b 1
+)
+rem The Claude assistant needs the official Anthropic SDK; everything else runs without it.
+if not exist "node_modules\@anthropic-ai\sdk" (
+  echo [%time%] Installing the Claude SDK once (npm install^)...
+  call npm install --no-fund --no-audit
 )
 if /i not "%~1"=="/noopen" start "" http://localhost:8780
 node server.mjs
