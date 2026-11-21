@@ -108,7 +108,9 @@ function toggleDone(id) {
   const t = byId(id);
   if (!t) return;
   if (t.done_at) return update(id, `Reopened ${t.title}`, (x) => core.reopen(x));
-  update(id, `Done: ${t.title}`, (x) => core.complete(x, ctx()));
+  const now = new Date(), actual = core.actualMinutes(state.tasks, t, now, state.today);
+  update(id, `Done: ${t.title}`, (x) => core.complete(x, { now, today: state.today, actual }));
+  if (t.estimate_min != null && actual != null && !t.repeat) toast(`${t.title}: took ${minText(actual)} of ${minText(t.estimate_min)} planned. Times after it moved.`, { tone: "good", timeout: 3000 });
   const after = byId(id);
   if (after?.repeat && !after.done_at) toast(`${t.title}: next ${dueText(after.due).text.toLowerCase()}.`, { tone: "good", timeout: 2500 });
 }
@@ -182,6 +184,8 @@ function dueText(due) {
   return { text: fmtDay(due, { day: "numeric", month: "short" }), cls: "" };
 }
 const minText = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}` : `${m}m`);
+const hm = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+let sched = null; // My Day time plan, made fresh on each draw
 
 function rowHtml(t, { compact = false } = {}) {
   const l = core.listById(t.list) || { hue: 0, name: "?" };
@@ -189,12 +193,16 @@ function rowHtml(t, { compact = false } = {}) {
   const onDay = core.isOnDay(t, state.today);
   const due = dueText(t.due);
   const pri = PRI[t.priority || 0];
+  const slot = !done && !compact && state.view === "day" && !state.q ? sched?.slots[t.id] : null;
   const chips = [
     pri && !done ? `<span class="pl-chip pl-pri pl-pri--${pri.cls}" title="Priority: ${pri.txt} (! to change)">${"!".repeat(t.priority)}</span>` : "",
     state.view !== t.list || compact || state.q ? `<span class="pl-chip pl-chip--list" title="${esc(core.listPath(t.list))}">${esc(l.short || l.name)}</span>` : "",
     due.text && !done ? `<span class="pl-chip ${due.cls}" title="Due ${esc(fmtDay(t.due, { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}">${icon("cal")}${esc(due.text)}</span>` : "",
     t.repeat ? `<span class="pl-chip" title="${esc(core.repeatText(t.repeat))}${t.log?.length ? ` · done ${t.log.length}×` : ""}">${icon("repeat")}${t.log?.length || ""}</span>` : "",
-    t.estimate_min ? `<span class="pl-chip" title="Estimate">${icon("clock")}${esc(minText(t.estimate_min))}</span>` : "",
+    slot ? `<span class="pl-chip pl-chip--time" title="Planned from now, in your order">${esc(hm(slot.start))}–${esc(hm(slot.end))}</span>` : "",
+    done && t.actual_min != null && t.estimate_min != null
+      ? `<span class="pl-chip ${t.actual_min > t.estimate_min ? "pl-chip--over" : "pl-chip--under"}" title="Planned ${esc(minText(t.estimate_min))}, took ${esc(minText(t.actual_min))}">${icon("clock")}${esc(minText(t.estimate_min))} → ${esc(minText(t.actual_min))}</span>`
+      : t.estimate_min ? `<span class="pl-chip" title="Estimate">${icon("clock")}${esc(minText(t.estimate_min))}</span>` : "",
     t.steps?.length ? `<span class="pl-chip" title="Checklist steps done">☑ ${core.stepText(t)}</span>` : "",
     t.progress > 0 && !done && !t.steps?.length ? `<span class="pl-chip pl-chip--pct" title="Progress">${t.progress}%</span>` : "",
     t.notes ? `<span class="pl-chip" title="${esc(t.notes.slice(0, 200))}">≡</span>` : "",
@@ -273,12 +281,14 @@ function renderHead(rows) {
   if (!dp.hidden) {
     const p = core.dayProgress(state.tasks, state.today);
     $("dayprog-fill").style.width = `${p.pct}%`;
-    $("dayprog-text").textContent = p.total ? `${p.done} of ${p.total} done · ${p.pct}%` : "Nothing planned";
+    const s = sched, drift = s?.measured && s.drift ? ` · ${minText(Math.abs(s.drift))} ${s.drift > 0 ? "over" : "under"} plan so far` : "";
+    $("dayprog-text").textContent = p.total ? `${p.done} of ${p.total} done · ${p.pct}%${s?.finish ? ` · ${minText(s.planned)} left, done around ${hm(s.finish)}` : ""}${drift}` : "Nothing planned";
   }
 }
 
 function renderList() {
   const rows = visible();
+  sched = core.daySchedule(state.tasks, state.today);
   renderHead(rows);
   const week = state.view === "week" && !state.q;
   $("list").hidden = week;
@@ -372,6 +382,7 @@ function renderDetail() {
     <div class="pl-detail__row">
       <label class="field"><span class="field__label">Repeat</span><select class="select" data-f="repeat">${repeatOpts.map(([v, x]) => opt(v, x, t.repeat?.every || "")).join("")}</select></label>
       <label class="field"><span class="field__label">Estimate (min)</span><input class="input" type="number" min="0" max="10080" step="5" data-f="estimate_min" value="${t.estimate_min ?? ""}" placeholder="—"></label>
+      ${t.done_at ? `<label class="field"><span class="field__label">Took (min)</span><input class="input" type="number" min="0" max="10080" step="5" data-f="actual_min" value="${t.actual_min ?? ""}" placeholder="—" title="Measured from the task finished before it; fix it here"></label>` : ""}
     </div>
     <label class="field"><span class="field__label">Notes</span><textarea class="input" data-f="notes" maxlength="5000" placeholder="Details, links, steps…">${esc(t.notes)}</textarea></label>
     ${t.log?.length ? `<div class="field"><span class="field__label">Done ${t.log.length}× (newest first)</span><ul class="pl-detail__log small">${t.log.slice(-12).reverse().map((x) => `<li>${esc(fmtDay(x.done, { weekday: "short", day: "numeric", month: "short" }))}</li>`).join("")}</ul></div>` : ""}
@@ -834,7 +845,7 @@ function bind() {
     if (f === "repeat") v = v ? { every: v, n: 1 } : null;
     if (f === "due") v = v || null;
     if (f === "priority") v = Number(v);
-    if (f === "estimate_min") v = v === "" ? null : Math.max(0, Math.min(10080, Number(v)));
+    if (f === "estimate_min" || f === "actual_min") v = v === "" ? null : Math.max(0, Math.min(10080, Number(v)));
     if (JSON.stringify(v) === JSON.stringify(t[f])) return;
     update(id, `${t.title}: ${f.replace("_min", "")}`, (x) => ({ ...x, [f]: v, ...(f === "repeat" && v && !x.due ? { due: state.today } : {}), ...(f === "list" ? { order: Date.now() } : {}), updated: new Date().toISOString() }));
   });
@@ -901,7 +912,11 @@ function bind() {
   });
 
   // a new day: My Day moves on by itself
-  setInterval(() => { const d = core.isoDay(); if (d !== state.today) { state.today = d; render(); } }, 30000);
+  setInterval(() => {
+    const d = core.isoDay();
+    if (d !== state.today) { state.today = d; render(); }
+    else if (state.view === "day" && !state.editing && document.visibilityState === "visible" && !document.activeElement?.closest?.("#detail, #list")) renderList(); // times follow the clock
+  }, 60000);
   // closing the tab within the save delay still saves (keepalive outlives the page)
   addEventListener("pagehide", () => {
     if (!pending) return;
