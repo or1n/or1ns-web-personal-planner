@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Planner: your lists (work, creative, chores, shopping, ideas, daily and weekly) and a day list, per person.">
+<meta name="theme-color" content="#16191f">
+<title>Planner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/shared/design/tokens.css?v=2">
+<link rel="stylesheet" href="/shared/design/layout.css?v=2">
+<link rel="stylesheet" href="/shared/design/components.css?v=7">
+<link rel="stylesheet" href="css/app.css?v=2">
+</head>
+<body>
+<div class="frame">
+  <header class="topbar">
+    <div class="brand">
+      <img class="brand__icon" src="assets/icon.svg" alt="" width="28" height="28">
+      <div><h1>Planner</h1><p class="brand__sub">Lists and your day</p></div>
+    </div>
+
+    <form class="quick" id="quick" autocomplete="off" role="search" aria-label="Add a task">
+      <span class="quick__plus" aria-hidden="true">+</span>
+      <input id="quick-input" class="quick__input" name="q" placeholder="Add a task…  #list  today  fri  every week  ~30m" aria-describedby="quick-hint" maxlength="300">
+      <span id="quick-hint" class="quick__hint small muted" aria-live="polite"></span>
+      <kbd class="kbd" title="Press N anywhere to add a task">N</kbd>
+    </form>
+
+    <div class="topbar__actions">
+      <button id="undo-btn" class="icon-btn" type="button" aria-label="Undo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+      <button id="redo-btn" class="icon-btn" type="button" aria-label="Redo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+      <button id="menu-btn" class="icon-btn" type="button" aria-label="More: export, import, calendar, shortcuts" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+      <div class="pl-menu" id="more-menu" role="menu" hidden>
+        <button type="button" role="menuitem" data-act="ics">Add to calendar (.ics)</button>
+        <button type="button" role="menuitem" data-act="export">Export everything (.json)</button>
+        <button type="button" role="menuitem" data-act="import">Import from .json…</button>
+        <button type="button" role="menuitem" data-act="history">Change history</button>
+        <button type="button" role="menuitem" data-act="keys">Keyboard shortcuts <kbd class="kbd">?</kbd></button>
+      </div>
+      <input id="import-file" type="file" accept=".json,application/json" hidden>
+      <button id="theme-btn" class="icon-btn" type="button" aria-label="Switch to light mode"><span id="theme-icon" aria-hidden="true">☾</span></button>
+      <button id="profile-btn" class="profile-btn" type="button" title="Your profile: switch, add or edit"><span class="avatar" id="profile-avatar"></span><span class="profile-btn__text"><span id="profile-name" class="strong">…</span><span class="small muted" id="profile-sub"></span></span></button>
+    </div>
+  </header>
+
+  <div class="pl">
+    <nav class="pl-nav" id="nav" aria-label="Lists"></nav>
+
+    <main class="pl-main" id="main" aria-live="polite">
+      <header class="pl-head">
+        <div class="pl-head__title">
+          <h2 id="view-title">My Day</h2>
+          <p id="view-sub" class="small muted"></p>
+        </div>
+        <div class="pl-head__tools" id="view-tools"></div>
+      </header>
+      <div class="pl-dayprog" id="dayprog" hidden><div class="pl-dayprog__bar"><span id="dayprog-fill"></span></div><span id="dayprog-text" class="small"></span></div>
+      <ul class="pl-list" id="list" role="listbox" aria-label="Tasks" aria-multiselectable="false" tabindex="0"></ul>
+      <div class="pl-empty" id="empty" hidden></div>
+      <section class="pl-suggest" id="suggest" hidden aria-label="Add to your day">
+        <h3 class="small">Add from your lists <span class="muted">· click or press <kbd class="kbd">T</kbd> on a task</span></h3>
+        <ul class="pl-list pl-list--compact" id="suggest-list"></ul>
+      </section>
+    </main>
+
+    <aside class="pl-detail" id="detail" aria-label="Task details" hidden></aside>
+  </div>
+</div>
+<script type="module" src="js/app.mjs?v=2"></script>
+</body>
+</html>

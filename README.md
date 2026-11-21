@@ -1,0 +1,93 @@
+# Planner
+
+Your lists and a day list, per person, built on the shared UI in `../../shared`. It runs locally and keeps its data on
+this PC.
+
+**Start:** double-click `Start Planner.cmd` (or run `node server.mjs`), then open http://localhost:8780.
+**Test:** `node --test tests/core.test.mjs`
+
+## What it does
+
+- **Lists:**
+  - Work · Military
+  - Work · Monoframe
+  - Creative
+  - Chores
+  - Wishlist & shopping
+  - To do quick
+  - Weekly and Daily: new tasks there repeat by themselves.
+  - Ideas
+- **My Day:** the day list.
+  - You pick tasks from any list (the sun button or T, or drag a task onto My Day).
+  - Tasks due today or late show up there by themselves.
+  - Anything left unfinished moves on to the next day.
+  - Below the list, "Add from your lists" suggests tasks: those due soon first, then quick ones.
+- **Per task:**
+  - done or not done; a repeating task logs the round and moves to its next date;
+  - progress in % (slider, 0/25/50/75/100, or the [ and ] keys); 100% finishes the task;
+  - repeat: every day, every weekday, every week or every month;
+  - later: tomorrow (P) or next week (Shift+P);
+  - due date, an estimate in minutes and notes;
+  - the bin: tasks are kept there for 30 days, then removed. Restore them, or delete them for good.
+- **People:** each person has their own lists, day and bin, with a picture. Empty edges are cut off with shared `image.mjs`. The first profile is Orin.
+- **Undo and redo** for every change (Ctrl+Z / Ctrl+Y), plus a change history on the server.
+
+## Keyboard (press ? in the app)
+
+N or / add · 0–9 views · ↑↓ / J K select · Enter details · F2 rename · X or Space done · T My Day · P / Shift+P later ·
+[ ] progress · R repeat · Alt+↑↓ move · Delete bin · U restore · Esc close.
+
+**Quick add** reads what you type: `Buy paint #creative fri every week ~1h30m`
+- list: `#mil`, `#mono`, `#creative`, `#chores`, `#shop`, `#quick`, `#weekly`, `#daily`, `#ideas`
+- date: `today`, `tomorrow`, a weekday, `next week` or `2026-12-24`
+- repeat: `daily`, `weekdays`, `weekly`, `monthly` or `every 2 weeks`
+- estimate: `~30m`
+
+The hint next to the box shows how it was read before you press Enter.
+
+## How it is built
+
+| File | What |
+| --- | --- |
+| `js/core.mjs` | All rules, with no DOM: the task schema (v1), repeats, prolong, progress, bin, My Day, suggestions, quick-add parser, `.ics` export, `cleanTask` (checks every task), `diffTasks` (for the history). The same file runs in the browser, on the server and in the tests. |
+| `js/app.mjs` | The page. Every change goes through `change(label, fn)`: one undo step, an instant redraw, then a quiet save. |
+| `server.mjs` | Profiles, avatars, tasks, `events.jsonl` (append-only change log), `calendar.ics`. Uses the shared `http.mjs` guard, so it answers only on this PC and only to its own page. |
+| `css/app.css` | Planner's own colours (ink and teal, gold for today) set through the shared tokens. Each list has a hue. |
+| `data/` | Git-ignored. `profiles.json`, then `profiles/<id>/tasks.json` and `events.jsonl`. |
+
+**From shared:**
+- `tokens`, `layout`, `components`: including `.profile-btn`, `.avatar` and `.ico`, which were added to shared for this app.
+- `ui` (theme), `tooltip`, `feedback` (toasts with Undo), `dialog`, `history` (undo), `drag` (reorder) and `image` (avatars).
+
+## Calendars
+
+Use **⋯ → Add to calendar (.ics)**. It makes a file with every open task that has a date, as all-day events with their repeat rule. Import it into:
+- Google Calendar: Settings → Import & export
+- Proton Calendar: Settings → Import
+- Outlook or Apple Calendar.
+
+The file is a one-time copy; see the roadmap for live sync.
+
+## Roadmap (the data is ready for these)
+
+1. **Plan the week:** a week view with days as columns; drag tasks onto a day (`day` already holds any date).
+2. **Time-blocking:** a start time and length per task. `estimate_min` exists. Then compare estimated and actual time, with a timer that writes the actual time.
+3. **Live calendar sync:**
+   - a subscribable `.ics` URL, which needs the server reachable by the calendar, so hosting with a secret link;
+   - then two-way sync through the Google Calendar API, or CalDAV for Proton, Apple and Fastmail.
+4. **Subtasks or checklist steps:** progress could come from the steps.
+5. **Offline and installable:** a service worker, and IndexedDB as the local store. The manifest is already in place.
+6. **Statistics:** from `events.jsonl` and the repeat logs: streaks, done per list per week, and estimate accuracy.
+7. **Agent hooks:** the clean JSON schema and change log are ready for an API or MCP tool, so an assistant can add or plan tasks.
+8. **Own lists:** add, rename and recolour lists. Lists live in `core.LISTS` now; they would move to the profile.
+
+## Ideas taken from other apps
+
+| Idea | From |
+| --- | --- |
+| My Day with suggestions | Microsoft To Do |
+| Natural-language quick add and keyboard-first use | Todoist and Things |
+| Daily planning from a backlog, and planned against done | Sunsama |
+| Progress per task and repeat logs | TickTick habits |
+| Activity history | Asana and ClickUp |
+| Local-first data with export | Obsidian-style tools |
