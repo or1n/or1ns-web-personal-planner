@@ -91,3 +91,46 @@ test("ics export, clean and diff", () => {
   assert.deepEqual(d.map((e) => e.op), ["update", "create"]);
   function b2() { return c.newTask({ title: "n" }, { now }); }
 });
+
+test("list tree: nesting, counts roll up, views include sub-lists", () => {
+  c.setLists(c.DEFAULT_LISTS);
+  assert.deepEqual(c.descendants("work-military").sort(), ["engineering", "pv-101-ststcie", "vault", "work-military"]);
+  assert.equal(c.listPath("vault"), "Military › Vault");
+  const v = c.newTask({ title: "Inventory check", list: "vault" }, { now, today: T });
+  const p = c.newTask({ title: "Borrel plannen", list: "pv-101-ststcie" }, { now, today: T });
+  const n = c.counts([v, p], T);
+  assert.equal(n["work-military"], 2); assert.equal(n.vault, 1);
+  assert.equal(c.viewTasks([v, p], "work-military", { today: T }).length, 2);
+  assert.equal(c.viewTasks([v, p], "vault", { today: T }).length, 1);
+});
+
+test("quick add finds nested lists and priority", () => {
+  c.setLists(c.DEFAULT_LISTS);
+  assert.equal(c.parseQuick("x #vault", { today: T }).list, "vault");
+  assert.equal(c.parseQuick("x #pv", { today: T }).list, "pv-101-ststcie");
+  assert.equal(c.parseQuick("x #bc", { today: T }).list, "bc-helmbloem");
+  assert.equal(c.parseQuick("x #helmbloem", { today: T }).list, "bc-helmbloem");
+  assert.equal(c.parseQuick("x #eng", { today: T }).list, "engineering");
+  const q = c.parseQuick("Vergadering voorbereiden #bc !1 tomorrow", { today: T });
+  assert.equal(q.priority, 3); assert.equal(q.title, "Vergadering voorbereiden");
+});
+
+test("sorting and search", () => {
+  c.setLists(c.DEFAULT_LISTS);
+  const a = { ...c.newTask({ title: "low", list: "quick" }, { now }), priority: 1, order: 1 };
+  const b = { ...c.newTask({ title: "high", list: "quick" }, { now }), priority: 3, order: 2 };
+  assert.deepEqual(c.viewTasks([a, b], "quick", { sort: "priority" }).map((t) => t.title), ["high", "low"]);
+  assert.deepEqual(c.viewTasks([a, b], "quick", { sort: "manual" }).map((t) => t.title), ["low", "high"]);
+  assert.deepEqual(c.viewTasks([a, b], "day", { q: "hig" }).map((t) => t.title), ["high"]);
+});
+
+test("cleanLists repairs bad trees and keeps own lists", () => {
+  const l = c.cleanLists([{ id: "a", name: "A", parent: "b" }, { id: "b", name: "B", parent: "a" }, { id: "c", name: "", parent: null }, { name: "My Club", hue: 400, priority: 9 }]);
+  assert.equal(l.length, 3);
+  assert.ok(l.every((x) => !x.parent || l.some((y) => y.id === x.parent)));
+  const loopFree = l.filter((x) => x.parent).every((x) => { let p = x.parent, n = 0; while (p && n++ < 10) { if (p === x.id) return false; p = l.find((y) => y.id === p)?.parent; } return true; });
+  assert.ok(loopFree);
+  const club = l.find((x) => x.name === "My Club");
+  assert.equal(club.id, "my-club"); assert.equal(club.hue, 40); assert.equal(club.priority, 3);
+  assert.equal(c.cleanLists([]).length, c.DEFAULT_LISTS.length);
+});

@@ -8,15 +8,17 @@ this PC.
 
 ## What it does
 
-- **Lists:**
-  - Work · Military
+- **Lists, as a tree you edit yourself** (per person):
+  - Work · Military, with PV 101 Ststcie, Vault and Engineering inside
   - Work · Monoframe
-  - Creative
-  - Chores
-  - Wishlist & shopping
-  - To do quick
-  - Weekly and Daily: new tasks there repeat by themselves.
-  - Ideas
+  - Volunteer, with BC Helmbloem inside
+  - Creative, Chores, Wishlist & shopping, To do quick, Ideas
+  - Weekly and Daily: new tasks there repeat by themselves (lists inside inherit this).
+  - **+ New list**, the pen on a list (or right-click it) or **Edit list**: name, place (any depth), colour, priority,
+    default repeat, move up/down, add a list inside, delete. On delete, tasks move to the parent list and inner lists move up a level. Undo works.
+  - A list shows its own tasks and those of every list inside it. The fold arrow hides inner lists.
+- **Priority** per task (none/low/medium/high; `!` key, `!1`–`!3` in quick add) and per list (suggested first on My Day).
+- **Sort** per view (your order, priority, due date) and **search** across every list (F).
 - **My Day:** the day list.
   - You pick tasks from any list (the sun button or T, or drag a task onto My Day).
   - Tasks due today or late show up there by themselves.
@@ -35,10 +37,11 @@ this PC.
 ## Keyboard (press ? in the app)
 
 N or / add · 0–9 views · ↑↓ / J K select · Enter details · F2 rename · X or Space done · T My Day · P / Shift+P later ·
-[ ] progress · R repeat · Alt+↑↓ move · Delete bin · U restore · Esc close.
+[ ] progress · R repeat · ! priority · F search · Alt+↑↓ move · Delete bin · U restore · Esc close.
 
 **Quick add** reads what you type: `Buy paint #creative fri every week ~1h30m`
-- list: `#mil`, `#mono`, `#creative`, `#chores`, `#shop`, `#quick`, `#weekly`, `#daily`, `#ideas`
+- list: the start of any list name or word, e.g. `#mil`, `#vault`, `#eng`, `#pv`, `#bc`, `#mono`, `#shop`
+- priority: `!1` high, `!2` medium, `!3` low
 - date: `today`, `tomorrow`, a weekday, `next week` or `2026-12-24`
 - repeat: `daily`, `weekdays`, `weekly`, `monthly` or `every 2 weeks`
 - estimate: `~30m`
@@ -49,7 +52,7 @@ The hint next to the box shows how it was read before you press Enter.
 
 | File | What |
 | --- | --- |
-| `js/core.mjs` | All rules, with no DOM: the task schema (v1), repeats, prolong, progress, bin, My Day, suggestions, quick-add parser, `.ics` export, `cleanTask` (checks every task), `diffTasks` (for the history). The same file runs in the browser, on the server and in the tests. |
+| `js/core.mjs` | All rules, with no DOM: the list tree (`cleanLists` repairs loops and unknown parents), the task schema (file v2: `{ v, lists, tasks }`; v1 files upgrade on read), repeats, prolong, progress, bin, My Day, suggestions, quick-add parser, `.ics` export, `cleanTask` (checks every task), `diffTasks` (for the history). The same file runs in the browser, on the server and in the tests. |
 | `js/app.mjs` | The page. Every change goes through `change(label, fn)`: one undo step, an instant redraw, then a quiet save. |
 | `server.mjs` | Profiles, avatars, tasks, `events.jsonl` (append-only change log), `calendar.ics`. Uses the shared `http.mjs` guard, so it answers only on this PC and only to its own page. |
 | `css/app.css` | Planner's own colours (ink and teal, gold for today) set through the shared tokens. Each list has a hue. |
@@ -79,7 +82,9 @@ The file is a one-time copy; see the roadmap for live sync.
 5. **Offline and installable:** a service worker, and IndexedDB as the local store. The manifest is already in place.
 6. **Statistics:** from `events.jsonl` and the repeat logs: streaks, done per list per week, and estimate accuracy.
 7. **Agent hooks:** the clean JSON schema and change log are ready for an API or MCP tool, so an assistant can add or plan tasks.
-8. **Own lists:** add, rename and recolour lists. Lists live in `core.LISTS` now; they would move to the profile.
+8. ~~Own lists~~: done in v2 (tree, colour, priority, per profile).
+9. **Saved filters / smart lists:** e.g. "all high priority across Military", stored like lists with a query.
+10. **Shared lists:** BC Helmbloem or PV with other people, which needs sync and an owner per list.
 
 ## Ideas taken from other apps
 
