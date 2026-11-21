@@ -14,7 +14,7 @@ const $ = (id) => document.getElementById(id);
 const ROW = "application/x-row-key"; // the shared drag.mjs row type: dragging a task onto a list in the side bar moves it
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(`planner.${k}`)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(`planner.${k}`, JSON.stringify(v)); } catch {} } };
 
-const state = { profiles: [], profile: null, tasks: [], view: store.get("view", "day"), sel: null, editing: null, showDone: false, today: core.isoDay() };
+const state = { profiles: [], profile: null, tasks: [], lists: core.DEFAULT_LISTS, view: store.get("view", "day"), sel: null, editing: null, showDone: false, q: "", today: core.isoDay(), collapsed: new Set(store.get("collapsed", [])), sorts: store.get("sorts", {}) };
 
 // ---------- icons (stroke, currentColor) ----------
 const P = {
@@ -26,7 +26,7 @@ const P = {
   frame: '<rect x="3" y="3" width="18" height="18"/><path d="M3 9h18M9 21V9"/>', brush: '<path d="M14 4l6 6-9 9H5v-6z"/><path d="M12 6l6 6"/>',
   home: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/>', bag: '<path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
   bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>', bulb: '<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>',
-  done: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5h4"/>',
+  done: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>', pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5h4"/>',
 };
 const icon = (n, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
 
@@ -44,20 +44,28 @@ function save(label) {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     pending = false;
-    const body = { profile: state.profile, tasks: state.tasks, label: saveLabel };
+    const body = { profile: state.profile, lists: state.lists, tasks: state.tasks, label: saveLabel };
     saving = saving.then(() => api("/api/tasks", body)).catch((e) => toast(`Not saved: ${e.message}`, { tone: "bad" }));
   }, 250);
 }
 async function load(id) {
   const s = await api(`/api/state${id ? `?profile=${encodeURIComponent(id)}` : ""}`);
-  Object.assign(state, { profiles: s.profiles, profile: s.profile, tasks: s.tasks, sel: null, editing: null });
+  Object.assign(state, { profiles: s.profiles, profile: s.profile, tasks: s.tasks, lists: core.setLists(s.lists), sel: null, editing: null, q: "" });
+  if (!VIEWS().some((v) => v.id === state.view)) state.view = "day";
 }
 
-// ---------- changes ----------
-const history = createHistory({ limit: 100, get: () => state.tasks, set: (v) => { state.tasks = v; save("undo/redo"); render(); } });
+// ---------- changes (tasks and lists together, so undo covers both) ----------
+const history = createHistory({ limit: 100, get: () => ({ tasks: state.tasks, lists: state.lists }), set: (v) => { state.tasks = v.tasks; state.lists = core.setLists(v.lists); save("undo/redo"); render(); } });
 function change(label, fn) {
   history.record(label);
   state.tasks = fn(state.tasks);
+  save(label);
+  render();
+}
+function changeLists(label, fn, taskFn = (ts) => ts) {
+  history.record(label);
+  state.lists = core.setLists(fn(state.lists.map((l) => ({ ...l }))));
+  state.tasks = taskFn(state.tasks);
   save(label);
   render();
 }
@@ -123,9 +131,13 @@ function reorder(id, beforeId) {
 }
 
 // ---------- what to show ----------
-const VIEWS = [{ id: "day", name: "My Day", icon: "sun", key: "0" }, ...core.LISTS.map((l, i) => ({ ...l, key: String(i + 1) })), { id: "done", name: "Done", icon: "done" }, { id: "trash", name: "Bin", icon: "trash" }];
-const viewOf = (id) => VIEWS.find((v) => v.id === id) || VIEWS[0];
-const visible = () => core.viewTasks(state.tasks, state.view, { today: state.today, done: state.showDone });
+// Keys: 0 My Day, 1–9 the top-level lists in their order.
+const VIEWS = () => [{ id: "day", name: "My Day", icon: "sun", key: "0" }, ...core.listTree().map(({ list }) => list), { id: "done", name: "Done", icon: "done" }, { id: "trash", name: "Bin", icon: "trash" }];
+const keyOf = (id) => { const i = core.childrenOf(null).findIndex((l) => l.id === id); return i >= 0 && i < 9 ? String(i + 1) : id === "day" ? "0" : ""; };
+const viewOf = (id) => VIEWS().find((v) => v.id === id) || VIEWS()[0];
+const sortOf = () => state.sorts[state.view] || "manual";
+const visible = () => core.viewTasks(state.tasks, state.view, { today: state.today, done: state.showDone, sort: sortOf(), q: state.q });
+const PRI = [null, { cls: "low", txt: "Low" }, { cls: "med", txt: "Medium" }, { cls: "high", txt: "High" }];
 
 const fmtDay = (d, opt) => core.parseDay(d).toLocaleDateString("en-GB", opt);
 function dueText(due) {
@@ -140,12 +152,14 @@ function dueText(due) {
 const minText = (m) => (m >= 60 ? `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}` : `${m}m`);
 
 function rowHtml(t, { compact = false } = {}) {
-  const l = core.listById(t.list);
+  const l = core.listById(t.list) || { hue: 0, name: "?" };
   const done = !!t.done_at, inTrash = !!t.deleted_at;
   const onDay = core.isOnDay(t, state.today);
   const due = dueText(t.due);
+  const pri = PRI[t.priority || 0];
   const chips = [
-    state.view === "day" || state.view === "done" || state.view === "trash" || compact ? `<span class="pl-chip pl-chip--list">${esc(l.short || l.name)}</span>` : "",
+    pri && !done ? `<span class="pl-chip pl-pri pl-pri--${pri.cls}" title="Priority: ${pri.txt} (! to change)">${"!".repeat(t.priority)}</span>` : "",
+    state.view !== t.list || compact || state.q ? `<span class="pl-chip pl-chip--list" title="${esc(core.listPath(t.list))}">${esc(l.short || l.name)}</span>` : "",
     due.text && !done ? `<span class="pl-chip ${due.cls}" title="Due ${esc(fmtDay(t.due, { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}">${icon("cal")}${esc(due.text)}</span>` : "",
     t.repeat ? `<span class="pl-chip" title="${esc(core.repeatText(t.repeat))}${t.log?.length ? ` · done ${t.log.length}×` : ""}">${icon("repeat")}${t.log?.length || ""}</span>` : "",
     t.estimate_min ? `<span class="pl-chip" title="Estimate">${icon("clock")}${esc(minText(t.estimate_min))}</span>` : "",
@@ -174,28 +188,47 @@ function rowHtml(t, { compact = false } = {}) {
 // ---------- drawing ----------
 function renderNav() {
   const c = core.counts(state.tasks, state.today);
-  const item = (v) => {
+  const item = (v, depth = 0) => {
     const list = core.listById(v.id);
+    const kids = list ? core.childrenOf(list.id).length : 0;
+    const shut = state.collapsed.has(v.id);
     const mark = list ? `<span class="pl-nav__dot list-hue" style="--h:${list.hue}"></span>` : icon(v.icon, "pl-nav__icon");
     const n = v.id === "done" ? "" : c[v.id] || "";
     const late = v.id === "day" && c.overdue ? `<span class="pl-nav__late" title="${c.overdue} late">!</span>` : "";
-    return `<button class="pl-nav__item${v.id === "day" ? " pl-nav__item--day" : ""}" type="button" data-view="${v.id}" ${state.view === v.id ? 'aria-current="page"' : ""} title="${esc(v.name)}${v.key ? ` (${v.key})` : ""}">${mark}<span>${esc(v.name)} ${late}</span><span class="pl-nav__count">${n}</span><span class="pl-nav__key">${v.key || ""}</span></button>`;
+    const key = keyOf(v.id);
+    const twisty = kids ? `<span class="pl-nav__twisty" data-twisty="${v.id}" role="button" tabindex="-1" aria-label="${shut ? "Open" : "Close"} ${esc(v.name)}" aria-expanded="${!shut}">${shut ? "▸" : "▾"}</span>` : "";
+    return `<div class="pl-nav__row" style="--depth:${depth}"${list ? ` data-list="${v.id}"` : ""}>
+      <button class="pl-nav__item${v.id === "day" ? " pl-nav__item--day" : ""}" type="button" data-view="${v.id}" ${state.view === v.id && !state.q ? 'aria-current="page"' : ""} title="${esc(list ? core.listPath(v.id) : v.name)}${key ? ` (${key})` : ""}${list ? " · right-click to edit" : ""}">${mark}<span>${esc(v.name)} ${late}</span><span class="pl-nav__count">${n}</span><span class="pl-nav__key">${key}</span></button>
+      ${twisty}${list ? `<button class="pl-nav__edit" type="button" data-edit-list="${v.id}" aria-label="Edit ${esc(v.name)}" title="Edit: name, colour, priority, place">${icon("pen")}</button>` : ""}</div>`;
   };
-  $("nav").innerHTML = item(VIEWS[0]) + '<div class="pl-nav__sep"></div>' + core.LISTS.map((l) => item(viewOf(l.id))).join("") + '<div class="pl-nav__sep"></div>' + item(viewOf("done")) + item(viewOf("trash"));
+  const tree = [];
+  const walk = (parent, depth) => { for (const l of core.childrenOf(parent)) { tree.push(item(l, depth)); if (!state.collapsed.has(l.id)) walk(l.id, depth + 1); } };
+  walk(null, 0);
+  $("nav").innerHTML = item(viewOf("day")) + '<div class="pl-nav__sep"></div>' + tree.join("")
+    + `<button class="pl-nav__add" type="button" data-new-list title="Add a list or section">+ New list</button>`
+    + '<div class="pl-nav__sep"></div>' + item(viewOf("done")) + item(viewOf("trash"));
 }
 
 function renderHead(rows) {
-  const v = viewOf(state.view), list = core.listById(state.view);
-  $("view-title").textContent = v.name;
-  const sub = state.view === "day" ? fmtDay(state.today, { weekday: "long", day: "numeric", month: "long" })
+  const v = viewOf(state.view), list = state.q ? null : core.listById(state.view);
+  $("view-title").textContent = state.q ? `Search: “${state.q}”` : v.name;
+  if (list) $("view-title").title = core.listPath(list.id);
+  const sub = state.q ? `${rows.length} found in every list` : state.view === "day" ? fmtDay(state.today, { weekday: "long", day: "numeric", month: "long" })
     : state.view === "trash" ? "Kept for 30 days, then removed." : state.view === "done" ? "Finished tasks, newest first."
-    : `${rows.filter((t) => !t.done_at).length} open${list?.repeat ? ` · new tasks repeat ${core.repeatText(list.repeat).toLowerCase()}` : ""}`;
+    : `${rows.filter((t) => !t.done_at).length} open${list && core.childrenOf(list.id).length ? ` · with ${core.childrenOf(list.id).map((x) => x.name).join(", ")}` : ""}${list && core.listRepeat(list.id) ? ` · new tasks repeat ${core.repeatText(core.listRepeat(list.id)).toLowerCase()}` : ""}${list?.priority ? ` · ${core.PRIORITY[list.priority].toLowerCase()} priority` : ""}`;
   $("view-sub").textContent = sub;
-  const doneCount = list ? state.tasks.filter((t) => t.list === state.view && t.done_at && !t.deleted_at).length : 0;
-  $("view-tools").innerHTML = list && doneCount ? `<button class="chip${state.showDone ? " is-on" : ""}" type="button" data-tool="done" aria-pressed="${state.showDone}">Show done (${doneCount})</button>`
-    : state.view === "trash" && rows.length ? `<button class="btn btn--ghost btn--sm" type="button" data-tool="empty">Empty the bin</button>` : "";
+  const ids = list ? new Set(core.descendants(list.id)) : null;
+  const doneCount = list ? state.tasks.filter((t) => ids.has(t.list) && t.done_at && !t.deleted_at).length : 0;
+  const search = `<label class="search-box pl-search"><input class="input" type="search" id="search" placeholder="Search all lists (F)" value="${esc(state.q)}" aria-label="Search all lists"></label>`;
+  const sort = !["trash", "done"].includes(state.view) ? `<label class="pl-sort small muted">Sort <select class="select" data-tool="sort" aria-label="Sort the tasks">${Object.entries(core.SORTS).map(([k, txt]) => `<option value="${k}"${sortOf() === k ? " selected" : ""}>${txt}</option>`).join("")}</select></label>` : "";
+  const keepFocus = document.activeElement?.id === "search";
+  $("view-tools").innerHTML = search + sort
+    + (list && doneCount ? `<button class="chip${state.showDone ? " is-on" : ""}" type="button" data-tool="done" aria-pressed="${state.showDone}">Show done (${doneCount})</button>` : "")
+    + (list ? `<button class="btn btn--ghost btn--sm" type="button" data-edit-list="${list.id}">${icon("pen", "ico")}Edit list</button>` : "")
+    + (state.view === "trash" && rows.length ? `<button class="btn btn--ghost btn--sm" type="button" data-tool="empty">Empty the bin</button>` : "");
+  if (keepFocus) { const s = $("search"); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
   const dp = $("dayprog");
-  dp.hidden = state.view !== "day";
+  dp.hidden = state.view !== "day" || !!state.q;
   if (!dp.hidden) {
     const p = core.dayProgress(state.tasks, state.today);
     $("dayprog-fill").style.width = `${p.pct}%`;
@@ -248,7 +281,10 @@ function renderDetail() {
       <div class="pl-pct"><input type="range" min="0" max="100" step="5" value="${t.progress}" data-f="progress" aria-label="Progress in percent"><output>${t.progress}%</output></div>
       <div class="pl-pct__steps">${[0, 25, 50, 75, 100].map((p) => `<button class="btn btn--ghost btn--sm" type="button" data-pct="${p}">${p}%</button>`).join("")}</div></div>
     <div class="pl-detail__row">
-      <label class="field"><span class="field__label">List</span><select class="select" data-f="list">${core.LISTS.map((x) => opt(x.id, x.name, t.list)).join("")}</select></label>
+      <label class="field"><span class="field__label">List</span><select class="select" data-f="list">${core.listTree().map(({ list: x, depth }) => opt(x.id, "  ".repeat(depth) + x.name, t.list)).join("")}</select></label>
+      <label class="field"><span class="field__label">Priority</span><select class="select" data-f="priority">${core.PRIORITY.map((x, i) => opt(String(i), x, String(t.priority || 0))).join("")}</select></label>
+    </div>
+    <div class="pl-detail__row">
       <label class="field"><span class="field__label">Due</span><input class="input" type="date" data-f="due" value="${t.due || ""}"></label>
     </div>
     <div class="pl-detail__row">
@@ -288,8 +324,9 @@ function moveSel(step) {
   select(rows[n].id);
 }
 function setView(id) {
-  if (!VIEWS.some((v) => v.id === id)) return;
+  if (!VIEWS().some((v) => v.id === id)) return;
   state.view = id;
+  state.q = "";
   state.sel = null;
   state.editing = null;
   state.showDone = false;
@@ -302,11 +339,12 @@ function quickPreview() {
   const v = $("quick-input").value;
   const q = core.parseQuick(v, { today: state.today, list: core.listById(state.view) ? state.view : null });
   const parts = [];
-  if (q.list) parts.push(core.listById(q.list).name);
+  if (q.list) parts.push(core.listPath(q.list));
   else if (v.trim()) parts.push(state.view === "day" ? "My Day · To do quick" : "To do quick");
   if (q.due) parts.push(dueText(q.due).text);
   if (q.repeat) parts.push(core.repeatText(q.repeat));
   if (q.estimate_min) parts.push(minText(q.estimate_min));
+  if (q.priority) parts.push(`${core.PRIORITY[q.priority]} priority`);
   $("quick-hint").textContent = v.trim() ? `→ ${parts.join(" · ")}` : "";
 }
 function quickAdd(e) {
@@ -321,6 +359,94 @@ function quickAdd(e) {
   quickPreview();
   if (!visible().some((x) => x.id === t.id)) toast(`Added to ${core.listById(t.list).name}.`, { tone: "good", timeout: 2200, action: { label: "Show", run: () => { setView(t.list); select(t.id); } } });
   else select(t.id);
+}
+
+// ---------- lists: add, edit, move, recolour, delete ----------
+const HUES = [0, 25, 45, 90, 140, 175, 200, 230, 265, 300, 330];
+async function listDialog(id = null, parent = null) {
+  const l = id ? core.listById(id) : null;
+  const blocked = new Set(l ? core.descendants(l.id) : []);
+  const parents = core.listTree().filter(({ list }) => !blocked.has(list.id));
+  const cur = l?.parent ?? parent;
+  const hue = l?.hue ?? HUES[core.LISTS.length % HUES.length];
+  const repeatOpts = [["", "No"], ["day", "Every day"], ["weekdays", "Every weekday"], ["week", "Every week"], ["month", "Every month"]];
+  const opt = (v, txt, sel) => `<option value="${esc(v)}"${v === sel ? " selected" : ""}>${esc(txt)}</option>`;
+  const done = ask({
+    title: l ? `Edit ${l.name}` : "New list", ok: l ? "Save" : "Create", cancel: "Cancel",
+    html: `<div class="stack pl-listedit">
+      <label class="field"><span class="field__label">Name</span><input class="input" name="name" maxlength="40" value="${esc(l?.name || "")}" placeholder="e.g. BC Helmbloem" required></label>
+      <label class="field"><span class="field__label">Inside</span><select class="select" name="parent"><option value="">— top level —</option>${parents.map(({ list: x, depth }) => opt(x.id, "  ".repeat(depth) + x.name, cur)).join("")}</select></label>
+      <div class="field"><span class="field__label">Colour</span><div class="pl-swatches" role="radiogroup">${HUES.map((h) => `<label class="pl-swatch list-hue" style="--h:${h}" title="Hue ${h}"><input type="radio" name="hue" value="${h}"${h === hue ? " checked" : ""} aria-label="Colour ${h}"></label>`).join("")}
+        <label class="pl-swatch pl-swatch--any list-hue" title="Any hue"><input type="range" name="huefine" min="0" max="359" value="${hue}" aria-label="Any colour"></label></div></div>
+      <div class="pl-detail__row">
+        <label class="field"><span class="field__label">Priority</span><select class="select" name="priority">${core.PRIORITY.map((x, i) => opt(String(i), x, String(l?.priority || 0))).join("")}</select></label>
+        <label class="field"><span class="field__label">New tasks repeat</span><select class="select" name="repeat">${repeatOpts.map(([v, x]) => opt(v, x, l?.repeat?.every || "")).join("")}</select></label>
+      </div>
+      <p class="small muted">Lists can hold lists, as deep as you like. A list shows its own tasks and those of every list inside it. Higher priority lists are suggested first on My Day.</p>
+      ${l ? `<div class="row"><button type="button" class="btn btn--ghost btn--sm" data-move="-1">↑ Move up</button><button type="button" class="btn btn--ghost btn--sm" data-move="1">↓ Move down</button><button type="button" class="btn btn--ghost btn--sm" data-sub>+ List inside</button>
+        <span class="spacer"></span><button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-del>Delete list</button></div>` : ""}
+    </div>`,
+  });
+  const d = document.querySelector("dialog.ask");
+  const ac = new AbortController();
+  done.finally(() => ac.abort());
+  const paint = (h) => d.querySelector(".pl-swatch--any").style.setProperty("--h", h);
+  paint(hue);
+  d.addEventListener("input", (e) => {
+    if (e.target.name === "huefine") { d.querySelectorAll("[name=hue]").forEach((r) => (r.checked = false)); paint(e.target.value); }
+    if (e.target.name === "hue") { d.querySelector("[name=huefine]").value = e.target.value; paint(e.target.value); }
+  }, { signal: ac.signal });
+  d.addEventListener("click", (e) => {
+    const mv = e.target.closest("[data-move]")?.dataset.move;
+    if (mv) { moveList(l.id, Number(mv)); return; }
+    // close this dialog first, then open the next one once it is fully done
+    if (e.target.closest("[data-sub]")) { after = () => listDialog(null, l.id); d.close(); return; }
+    if (e.target.closest("[data-del]")) { after = () => deleteList(l.id); d.close(); }
+  }, { signal: ac.signal });
+  let after = null;
+  const ok = await done;
+  if (after) { await new Promise((r) => setTimeout(r, 0)); return after(); }
+  if (!ok) return;
+  const f = (n) => d.querySelector(`[name=${n}]`);
+  const name = f("name").value.replace(/\s+/g, " ").trim().slice(0, 40);
+  if (!name) { toast("Enter a name.", { tone: "warn" }); return; }
+  const vals = { name, parent: f("parent").value || null, hue: Number(f("huefine").value), priority: Number(f("priority").value), repeat: f("repeat").value ? { every: f("repeat").value, n: 1 } : null };
+  if (l) changeLists(`List ${name}`, (ls) => ls.map((x) => (x.id === l.id ? { ...x, ...vals, short: x.name === name ? x.short : undefined } : x)));
+  else {
+    let nid = core.slug(name) || "list", n = 2;
+    while (core.listById(nid) || ["day", "done", "trash"].includes(nid)) nid = `${core.slug(name) || "list"}-${n++}`;
+    const order = Math.max(0, ...core.childrenOf(vals.parent).map((x) => x.order || 0)) + 1;
+    changeLists(`New list ${name}`, (ls) => [...ls, { id: nid, ...vals, order }]);
+    if (vals.parent) { state.collapsed.delete(vals.parent); store.set("collapsed", [...state.collapsed]); }
+    setView(nid);
+  }
+}
+function moveList(id, step) {
+  const l = core.listById(id), sib = core.childrenOf(l.parent ?? null);
+  const i = sib.findIndex((x) => x.id === id), j = i + step;
+  if (j < 0 || j >= sib.length) return;
+  const ids = sib.map((x) => x.id);
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  changeLists(`Moved ${l.name}`, (ls) => ls.map((x) => (ids.includes(x.id) ? { ...x, order: ids.indexOf(x.id) + 1 } : x)));
+}
+async function deleteList(id) {
+  const l = core.listById(id);
+  if (core.LISTS.length < 2) { toast("Keep at least one list.", { tone: "warn" }); return; }
+  const to = l.parent || (id === "quick" ? core.LISTS.find((x) => x.id !== id && !x.parent).id : "quick");
+  const kids = core.childrenOf(id).length;
+  const n = state.tasks.filter((t) => t.list === id && !t.deleted_at).length;
+  const toName = core.listById(to)?.name || "To do quick";
+  if (!(await ask({ title: `Delete ${l.name}?`, tone: "danger", ok: "Delete list",
+    text: `${n ? `${n > 1 ? `Its ${n} tasks move` : "Its task moves"} to ${toName}. ` : ""}${kids ? `The ${kids} list${kids > 1 ? "s" : ""} inside move up one level. ` : ""}You can undo this (Ctrl+Z).` }))) return;
+  changeLists(`Deleted list ${l.name}`, (ls) => ls.filter((x) => x.id !== id).map((x) => (x.parent === id ? { ...x, parent: l.parent || null } : x)),
+    (ts) => ts.map((t) => (t.list === id ? { ...t, list: to, updated: new Date().toISOString() } : t)));
+  if (state.view === id) setView(to);
+}
+function cyclePriority(id) {
+  const t = byId(id);
+  const p = ((t.priority || 0) + 1) % 4;
+  update(id, `${t.title}: priority`, (x) => ({ ...x, priority: p, updated: new Date().toISOString() }));
+  toast(`Priority: ${core.PRIORITY[p]}`, { timeout: 1200 });
 }
 
 // ---------- profiles ----------
@@ -391,8 +517,8 @@ function download(name, text, type) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-const KEYS = [["N or /", "Add a task"], ["0 – 9", "My Day, then each list"], ["↑ ↓ or J K", "Select a task"], ["Enter", "Open its details"], ["F2", "Rename in the list"], ["X or Space", "Done / not done"], ["T", "Add to or remove from My Day"], ["P · Shift+P", "Later: tomorrow · next week"], ["[ ]", "Progress −10% · +10%"], ["R", "Repeat: none, day, weekday, week, month"], ["Alt+↑ ↓", "Move up or down"], ["Delete", "Move to the bin (in the bin: delete for good)"], ["U", "Restore from the bin"], ["Ctrl+Z · Ctrl+Y", "Undo · redo"], ["Esc", "Close the details"], ["?", "This list"]];
-const QUICK = [["#creative", "list (#mil, #mono, #chores, #shop, #quick, #weekly, #daily, #ideas)"], ["today · tomorrow · fri · 2026-12-24", "due date (today also puts it on My Day)"], ["every day · weekdays · weekly · monthly · every 2 weeks", "repeat"], ["~30m · ~1h30m", "estimate"]];
+const KEYS = [["N or /", "Add a task"], ["0 – 9", "My Day, then each list"], ["↑ ↓ or J K", "Select a task"], ["Enter", "Open its details"], ["F2", "Rename in the list"], ["X or Space", "Done / not done"], ["T", "Add to or remove from My Day"], ["P · Shift+P", "Later: tomorrow · next week"], ["[ ]", "Progress −10% · +10%"], ["R", "Repeat: none, day, weekday, week, month"], ["!", "Priority: none, low, medium, high"], ["F", "Search all lists"], ["Alt+↑ ↓", "Move up or down"], ["Delete", "Move to the bin (in the bin: delete for good)"], ["U", "Restore from the bin"], ["Ctrl+Z · Ctrl+Y", "Undo · redo"], ["Esc", "Close the details"], ["?", "This list"]];
+const QUICK = [["#vault", "list, by the start of its name (#mil, #pv, #eng, #bc, #mono, #shop…)"], ["!1 · !2 · !3", "priority high · medium · low"], ["today · tomorrow · fri · 2026-12-24", "due date (today also puts it on My Day)"], ["every day · weekdays · weekly · monthly · every 2 weeks", "repeat"], ["~30m · ~1h30m", "estimate"]];
 const showKeys = () => ask({ title: "Keyboard and quick add", ok: "Close", cancel: "", wide: true, html: `<dl class="pl-keys">${KEYS.map(([k, v]) => `<dt><kbd class="kbd">${esc(k)}</kbd></dt><dd>${esc(v)}</dd>`).join("")}</dl>
   <h3 class="small" style="margin-top:1rem">Quick add understands</h3><dl class="pl-keys">${QUICK.map(([k, v]) => `<dt><code>${esc(k)}</code></dt><dd>${esc(v)}</dd>`).join("")}</dl>` });
 async function menuAction(act) {
@@ -469,7 +595,15 @@ function bind() {
   $("quick").addEventListener("submit", quickAdd);
   $("quick-input").addEventListener("input", quickPreview);
   $("quick-input").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.target.value = ""; quickPreview(); $("list").focus(); } });
-  $("nav").addEventListener("click", (e) => { const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view); });
+  $("nav").addEventListener("click", (e) => {
+    const tw = e.target.closest("[data-twisty]")?.dataset.twisty;
+    if (tw) { state.collapsed.has(tw) ? state.collapsed.delete(tw) : state.collapsed.add(tw); store.set("collapsed", [...state.collapsed]); renderNav(); return; }
+    const ed = e.target.closest("[data-edit-list]")?.dataset.editList;
+    if (ed) return listDialog(ed);
+    if (e.target.closest("[data-new-list]")) return listDialog(null, core.listById(state.view) ? null : null);
+    const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view);
+  });
+  $("nav").addEventListener("contextmenu", (e) => { const r = e.target.closest("[data-list]"); if (r) { e.preventDefault(); listDialog(r.dataset.list); } });
 
   // drag a task onto a list or My Day in the side bar
   const navTarget = (e) => (e.dataTransfer?.types.includes(ROW) ? e.target.closest("[data-view]") : null);
@@ -484,6 +618,8 @@ function bind() {
   $("list").addEventListener("keydown", (e) => { if (!e.target.matches("[data-edit]")) return; if (e.key === "Enter") { e.preventDefault(); commitEdit(e.target, true); } if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); commitEdit(e.target, false); } });
   $("list").addEventListener("focusout", (e) => { if (e.target.matches("[data-edit]") && state.editing) commitEdit(e.target, true); });
   $("view-tools").addEventListener("click", async (e) => {
+    const ed = e.target.closest("[data-edit-list]")?.dataset.editList;
+    if (ed) return listDialog(ed);
     const t = e.target.closest("[data-tool]")?.dataset.tool;
     if (t === "done") { state.showDone = !state.showDone; renderList(); }
     if (t === "empty") {
@@ -491,6 +627,18 @@ function bind() {
       if (await ask({ title: `Empty the bin (${n})?`, text: "These tasks are deleted for good. You can still undo this right after (Ctrl+Z).", ok: "Empty the bin", tone: "danger" })) change("Emptied the bin", (ts) => ts.filter((x) => !x.deleted_at));
     }
   });
+
+  $("view-tools").addEventListener("change", (e) => {
+    if (e.target.dataset.tool !== "sort") return;
+    state.sorts[state.view] = e.target.value; store.set("sorts", state.sorts); renderList();
+  });
+  let qTimer;
+  $("view-tools").addEventListener("input", (e) => {
+    if (e.target.id !== "search") return;
+    clearTimeout(qTimer);
+    qTimer = setTimeout(() => { state.q = e.target.value.trim(); state.sel = null; render(); }, 120);
+  });
+  $("view-tools").addEventListener("keydown", (e) => { if (e.target.id === "search" && e.key === "Escape") { e.stopPropagation(); state.q = ""; render(); $("list").focus(); } });
 
   // details panel: text saves when you leave the field, choices at once
   const d = $("detail");
@@ -512,6 +660,7 @@ function bind() {
     if (f === "title") { v = v.replace(/\s+/g, " ").trim(); if (!v) { e.target.value = t.title; return; } }
     if (f === "repeat") v = v ? { every: v, n: 1 } : null;
     if (f === "due") v = v || null;
+    if (f === "priority") v = Number(v);
     if (f === "estimate_min") v = v === "" ? null : Math.max(0, Math.min(10080, Number(v)));
     if (JSON.stringify(v) === JSON.stringify(t[f])) return;
     update(id, `${t.title}: ${f.replace("_min", "")}`, (x) => ({ ...x, [f]: v, ...(f === "repeat" && v && !x.due ? { due: state.today } : {}), ...(f === "list" ? { order: Date.now() } : {}), updated: new Date().toISOString() }));
@@ -540,7 +689,8 @@ function bind() {
     const run = (fn) => { e.preventDefault(); fn(); };
     if (k === "n" || k === "/") return run(() => $("quick-input").focus());
     if (k === "?") return run(showKeys);
-    if (/^[0-9]$/.test(k) && !e.altKey) { const v = VIEWS.find((x) => x.key === k); if (v) return run(() => setView(v.id)); }
+    if (k === "f" || k === "F") return run(() => $("search")?.focus());
+    if (/^[0-9]$/.test(k) && !e.altKey) { const v = VIEWS().find((x) => keyOf(x.id) === k); if (v) return run(() => setView(v.id)); }
     if (e.altKey && (k === "ArrowUp" || k === "ArrowDown") && id) {
       return run(() => { const rows = visible(), i = rows.findIndex((t) => t.id === id), j = i + (k === "ArrowUp" ? -1 : 2); if (i < 0 || j < 0 || j > rows.length) return; reorder(id, rows[j]?.id ?? null); });
     }
@@ -562,6 +712,7 @@ function bind() {
     if (k === "[") return run(() => setPct(id, (t.progress || 0) - 10));
     if (k === "]") return run(() => setPct(id, (t.progress || 0) + 10));
     if (k === "r" || k === "R") return run(() => cycleRepeat(id));
+    if (k === "!") return run(() => cyclePriority(id));
     if (k === "Delete" || k === "Backspace") return run(() => trashTask(id));
   });
 

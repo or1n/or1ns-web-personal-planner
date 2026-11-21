@@ -11,21 +11,72 @@
 //     log: [{ at, done: "YYYY-MM-DD" }]  each finished round of a repeating task
 //     order, day_order: numbers for manual sort }
 
-export const SCHEMA = 1;
+export const SCHEMA = 2; // v2: lists are the person's own (a tree), tasks have a priority
 
-/** The lists. Daily and Weekly repeat by default; My Day is the day list built from the others. */
-export const LISTS = [
-  { id: "work-military", name: "Work · Military", short: "Military", hue: 140, icon: "shield" },
-  { id: "work-monoframe", name: "Work · Monoframe", short: "Monoframe", hue: 210, icon: "frame" },
-  { id: "creative", name: "Creative", hue: 290, icon: "brush" },
-  { id: "chores", name: "Chores", hue: 30, icon: "home" },
-  { id: "shopping", name: "Wishlist & shopping", short: "Shopping", hue: 340, icon: "bag" },
-  { id: "quick", name: "To do quick", short: "Quick", hue: 55, icon: "bolt" },
-  { id: "weekly", name: "Weekly", hue: 180, icon: "repeat", repeat: { every: "week", n: 1 } },
-  { id: "daily", name: "Daily", hue: 100, icon: "repeat", repeat: { every: "day", n: 1 } },
-  { id: "ideas", name: "Ideas", hue: 260, icon: "bulb" },
-];
+// Lists form a tree: { id, name, short?, parent: id | null, hue: 0..359, priority: 0..3, repeat?, order }.
+// Each person edits their own (add, rename, recolour, nest, reorder, remove). These are the starting lists.
+export const DEFAULT_LISTS = [
+  { id: "work-military", name: "Work · Military", short: "Military", hue: 140, priority: 2 },
+  { id: "pv-101-ststcie", name: "PV 101 Ststcie", parent: "work-military", hue: 120, priority: 2 },
+  { id: "vault", name: "Vault", parent: "work-military", hue: 160, priority: 1 },
+  { id: "engineering", name: "Engineering", parent: "work-military", hue: 100, priority: 1 },
+  { id: "work-monoframe", name: "Work · Monoframe", short: "Monoframe", hue: 210, priority: 2 },
+  { id: "volunteer", name: "Volunteer", hue: 15, priority: 1 },
+  { id: "bc-helmbloem", name: "BC Helmbloem", parent: "volunteer", hue: 25, priority: 1 },
+  { id: "creative", name: "Creative", hue: 290, priority: 0 },
+  { id: "chores", name: "Chores", hue: 30, priority: 1 },
+  { id: "shopping", name: "Wishlist & shopping", short: "Shopping", hue: 340, priority: 0 },
+  { id: "quick", name: "To do quick", short: "Quick", hue: 55, priority: 2 },
+  { id: "weekly", name: "Weekly", hue: 180, priority: 1, repeat: { every: "week", n: 1 } },
+  { id: "daily", name: "Daily", hue: 100, priority: 1, repeat: { every: "day", n: 1 } },
+  { id: "ideas", name: "Ideas", hue: 260, priority: 0 },
+].map((l, i) => ({ parent: null, ...l, order: i }));
+
+// The lists in use. The page and the server set them per person with setLists(); the rules read them from here.
+export let LISTS = DEFAULT_LISTS;
+export const setLists = (lists) => { LISTS = lists?.length ? lists : DEFAULT_LISTS; return LISTS; };
 export const listById = (id) => LISTS.find((l) => l.id === id) || null;
+export const childrenOf = (id) => LISTS.filter((l) => (l.parent || null) === (id || null)).sort((a, b) => a.order - b.order);
+/** The list and everything nested under it. */
+export function descendants(id) {
+  const out = [id];
+  for (let i = 0; i < out.length; i++) for (const c of LISTS) if (c.parent === out[i]) out.push(c.id);
+  return out;
+}
+/** Top-level first, each followed by its children: [{ list, depth }]. */
+export function listTree() {
+  const out = [];
+  const walk = (parent, depth) => { for (const l of childrenOf(parent)) { out.push({ list: l, depth }); walk(l.id, depth + 1); } };
+  walk(null, 0);
+  return out;
+}
+export const listPath = (id) => { const p = []; for (let l = listById(id); l; l = listById(l.parent)) p.unshift(l.short || l.name); return p.join(" › "); };
+/** Repeat that new tasks get in this list: its own, or the nearest parent's. */
+export const listRepeat = (id) => { for (let l = listById(id); l; l = listById(l.parent)) if (l.repeat) return l.repeat; return null; };
+export const slug = (s) => String(s).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+export const PRIORITY = ["None", "Low", "Medium", "High"];
+
+/** Check a list tree from a file or the page: unknown parents become top-level, loops are cut. */
+export function cleanLists(lists) {
+  if (!Array.isArray(lists) || !lists.length) return DEFAULT_LISTS.map((l) => ({ ...l }));
+  const seen = new Set(), out = [];
+  for (const [i, l] of lists.slice(0, 300).entries()) {
+    const id = typeof l?.id === "string" && /^[a-z0-9-]{1,40}$/.test(l.id) ? l.id : slug(l?.name) || `list-${i}`;
+    const name = String(l?.name || "").replace(/[\u0000-\u001f<>]/g, "").trim().slice(0, 40);
+    if (!name || seen.has(id)) continue;
+    seen.add(id);
+    const r = l.repeat && ["day", "week", "month", "weekdays"].includes(l.repeat.every) ? { every: l.repeat.every, n: Math.max(1, Number(l.repeat.n) || 1) } : null;
+    out.push({ id, name, short: l.short ? String(l.short).slice(0, 20) : undefined, parent: typeof l.parent === "string" ? l.parent : null,
+      hue: Math.round(((Number(l.hue) % 360) + 360) % 360) || 0, priority: Math.max(0, Math.min(3, Number(l.priority) || 0)), ...(r ? { repeat: r } : {}), order: Number.isFinite(Number(l.order)) ? Number(l.order) : i });
+  }
+  const ids = new Set(out.map((l) => l.id));
+  for (const l of out) {
+    if (!ids.has(l.parent) || l.parent === l.id) l.parent = null;
+    // cut a loop: walk up; if we meet ourselves, become top-level
+    for (let p = l.parent, n = 0; p && n < 50; n++) { if (p === l.id) { l.parent = null; break; } p = out.find((x) => x.id === p)?.parent; }
+  }
+  return out.length ? out : DEFAULT_LISTS.map((x) => ({ ...x }));
+}
 
 // ---------- dates (local calendar days as "YYYY-MM-DD") ----------
 const pad = (n) => String(n).padStart(2, "0");
@@ -59,13 +110,13 @@ let seq = 0;
 export const newId = (now = Date.now()) => `t${now.toString(36)}${(seq++ % 1296).toString(36).padStart(2, "0")}${Math.random().toString(36).slice(2, 5)}`;
 
 export function newTask(fields = {}, { now = new Date(), today = isoDay(now) } = {}) {
-  const list = listById(fields.list) ? fields.list : "quick";
-  const repeat = fields.repeat === undefined ? listById(list).repeat || null : fields.repeat;
+  const list = listById(fields.list) ? fields.list : (listById("quick") ? "quick" : LISTS[0].id);
+  const repeat = fields.repeat === undefined ? listRepeat(list) : fields.repeat;
   return {
     id: newId(now.getTime()), v: SCHEMA, list, title: String(fields.title || "").trim().slice(0, 300), notes: fields.notes || "",
     created: now.toISOString(), updated: now.toISOString(),
     due: fields.due ?? (repeat ? today : null), day: fields.day ?? null, repeat,
-    progress: 0, estimate_min: fields.estimate_min ?? null, done_at: null, deleted_at: null, log: [],
+    progress: 0, priority: fields.priority ?? 0, estimate_min: fields.estimate_min ?? null, done_at: null, deleted_at: null, log: [],
     order: fields.order ?? Date.now(), day_order: fields.day_order ?? Date.now(),
   };
 }
@@ -107,27 +158,43 @@ export const isOpen = (t) => !t.deleted_at && !t.done_at;
 export const isOnDay = (t, day) => isOpen(t) && ((t.day && t.day <= day) || (t.due && t.due <= day));
 export const isOverdue = (t, today) => isOpen(t) && !!t.due && t.due < today;
 
-export function viewTasks(tasks, view, { today, done = false } = {}) {
+/** Sorting inside a view: "manual" (your order), "priority" (high first, then due), "due" (soonest first). */
+export const SORTS = { manual: "Your order", priority: "Priority", due: "Due date" };
+function sorter(sort, key) {
+  const man = (a, b) => (a[key] ?? 0) - (b[key] ?? 0);
+  const due = (a, b) => (a.due || "9").localeCompare(b.due || "9");
+  if (sort === "priority") return (a, b) => (b.priority || 0) - (a.priority || 0) || due(a, b) || man(a, b);
+  if (sort === "due") return (a, b) => due(a, b) || (b.priority || 0) - (a.priority || 0) || man(a, b);
+  return man;
+}
+/** A list view shows its own tasks and those of every list nested under it. `q` searches every list. */
+export function viewTasks(tasks, view, { today, done = false, sort = "manual", q = "" } = {}) {
+  if (q) {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    return tasks.filter((t) => !t.deleted_at && (done || !t.done_at) && words.every((w) => `${t.title} ${t.notes} ${listPath(t.list)}`.toLowerCase().includes(w))).sort(sorter(sort === "manual" ? "priority" : sort, "order"));
+  }
   if (view === "trash") return tasks.filter((t) => t.deleted_at).sort((a, b) => b.deleted_at.localeCompare(a.deleted_at));
-  if (view === "day") return tasks.filter((t) => isOnDay(t, today)).sort((a, b) => (a.day_order ?? 0) - (b.day_order ?? 0));
+  if (view === "day") return tasks.filter((t) => isOnDay(t, today)).sort(sorter(sort, "day_order"));
   if (view === "done") return tasks.filter((t) => !t.deleted_at && t.done_at).sort((a, b) => b.done_at.localeCompare(a.done_at));
-  return tasks.filter((t) => t.list === view && !t.deleted_at && (done || !t.done_at)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const ids = new Set(descendants(view));
+  return tasks.filter((t) => ids.has(t.list) && !t.deleted_at && (done || !t.done_at)).sort(sorter(sort, "order"));
 }
 
-/** Open tasks from the lists worth adding to today: due soon first, then quick ones, then the rest. */
+/** Open tasks worth adding to today: late and due soon first, then by task and list priority, quick ones before ideas. */
 export function suggestions(tasks, today, limit = 30) {
   const soon = addDays(today, 3);
-  const score = (t) => (t.due && t.due <= soon ? 0 : t.list === "quick" ? 1 : t.list === "ideas" || t.list === "shopping" ? 3 : 2);
+  const score = (t) => (t.due && t.due <= soon ? 0 : 10) - (t.priority || 0) * 2 - (listById(t.list)?.priority || 0);
   return tasks.filter((t) => isOpen(t) && !isOnDay(t, today)).sort((a, b) => score(a) - score(b) || (a.due || "9").localeCompare(b.due || "9")).slice(0, limit);
 }
 
+/** Open tasks per list, counted up into every parent; also My Day, late and bin. */
 export function counts(tasks, today) {
   const c = { day: 0, trash: 0, overdue: 0 };
   for (const l of LISTS) c[l.id] = 0;
   for (const t of tasks) {
     if (t.deleted_at) { c.trash++; continue; }
     if (t.done_at) continue;
-    c[t.list] = (c[t.list] || 0) + 1;
+    for (let l = listById(t.list); l; l = listById(l.parent)) c[l.id]++;
     if (isOnDay(t, today)) c.day++;
     if (isOverdue(t, today)) c.overdue++;
   }
@@ -148,14 +215,25 @@ export function dayProgress(tasks, today) {
 
 // ---------- quick add: "Buy paint #creative tomorrow every week ~30m" ----------
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+/** "#vault", "#pv", "#bc", "#mil": the list whose id, name or a word of it starts with the key (exact matches win). */
+export function findList(key) {
+  const k = key.toLowerCase().replace(/[^a-z0-9]/g, "");
+  if (!k) return null;
+  const flat = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const words = (l) => [l.id, l.name, l.short].filter(Boolean).flatMap((s) => String(s).toLowerCase().split(/[^a-z0-9]+/)).filter(Boolean);
+  return LISTS.find((l) => flat(l.id) === k || flat(l.name) === k || flat(l.short) === k)
+    || LISTS.find((l) => flat(l.name).startsWith(k) || flat(l.short).startsWith(k) || flat(l.id).startsWith(k))
+    || LISTS.find((l) => words(l).some((w) => w.startsWith(k))) || null;
+}
 export function parseQuick(text, { today = isoDay(), list = null } = {}) {
   let s = ` ${String(text || "")} `;
   const out = {};
   const take = (re, fn) => { s = s.replace(re, (...m) => { fn(...m); return " "; }); };
+  // priority like Todoist: !1 high, !2 medium, !3 low (or !high, !med, !low)
+  take(/\s!(1|2|3|high|hi|med|medium|low)(?=\s)/i, (_, p) => { out.priority = { 1: 3, high: 3, hi: 3, 2: 2, med: 2, medium: 2, 3: 1, low: 1 }[p.toLowerCase()]; });
   // "#list" only counts when it names a list; otherwise it stays part of the title
   s = s.replace(/\s#([\w-]+)/i, (m, k) => {
-    const key = k.toLowerCase();
-    const l = LISTS.find((x) => x.id === key || x.id.endsWith(`-${key}`) || x.id.startsWith(key) || (x.short || x.name).toLowerCase().startsWith(key));
+    const l = findList(k);
     if (!l) return m;
     out.list = l.id;
     return " ";
@@ -192,7 +270,7 @@ export function toICS(tasks, { name = "Planner", now = new Date() } = {}) {
     if (!isOpen(t) || !t.due) continue;
     const d = t.due.replace(/-/g, "");
     lines.push("BEGIN:VEVENT", `UID:${t.id}@planner.local`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${addDays(t.due, 1).replace(/-/g, "")}`,
-      `SUMMARY:${icsText(t.title)}`, `CATEGORIES:${icsText(listById(t.list)?.name || t.list)}`);
+      `SUMMARY:${icsText(t.title)}`, `CATEGORIES:${icsText(listPath(t.list) || t.list)}`);
     if (t.notes) lines.push(`DESCRIPTION:${icsText(t.notes)}`);
     if (t.repeat) lines.push(t.repeat.every === "weekdays" ? "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR" : `RRULE:FREQ=${rule[t.repeat.every]};INTERVAL=${t.repeat.n || 1}`);
     lines.push("END:VEVENT");
@@ -211,9 +289,9 @@ export function cleanTask(t, i = 0) {
   const r = t.repeat && ["day", "week", "month", "weekdays"].includes(t.repeat.every) ? { every: t.repeat.every, n: Math.min(365, Math.max(1, Number(t.repeat.n) || 1)) } : null;
   const num = (v, d = null) => (Number.isFinite(Number(v)) && v !== null && v !== "" ? Number(v) : d);
   return {
-    id: /^[\w-]{1,40}$/.test(t.id) ? t.id : newId() + i, v: SCHEMA, list: listById(t.list) ? t.list : "quick", title,
+    id: typeof t.id === "string" && /^[\w-]{1,40}$/.test(t.id) ? t.id : newId() + i, v: SCHEMA, list: listById(t.list) ? t.list : (listById("quick") ? "quick" : LISTS[0].id), title,
     notes: String(t.notes || "").slice(0, 5000), created: time(t.created) || new Date().toISOString(), updated: time(t.updated) || new Date().toISOString(),
-    due: day(t.due), day: day(t.day), repeat: r, progress: Math.max(0, Math.min(100, num(t.progress, 0))),
+    due: day(t.due), day: day(t.day), repeat: r, progress: Math.max(0, Math.min(100, num(t.progress, 0))), priority: Math.max(0, Math.min(3, num(t.priority, 0))),
     estimate_min: num(t.estimate_min) != null ? Math.max(0, Math.min(10080, num(t.estimate_min))) : null,
     done_at: time(t.done_at), deleted_at: time(t.deleted_at),
     log: Array.isArray(t.log) ? t.log.filter((l) => day(l?.done)).slice(-400).map((l) => ({ at: time(l.at) || "", done: l.done })) : [],

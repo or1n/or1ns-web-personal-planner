@@ -13,7 +13,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { send, readJson, serveFile, guard } from "../../shared/node/http.mjs";
 import { writeAtomic, readJsonFile } from "../../shared/node/files.mjs";
-import { cleanTask, diffTasks, purgeTrash, toICS } from "./js/core.mjs";
+import { cleanTask, cleanLists, diffTasks, purgeTrash, toICS, setLists } from "./js/core.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const SHARED = resolve(ROOT, "..", "..", "shared");
@@ -37,13 +37,20 @@ async function readProfiles() {
     // first start: one profile for Orin
     db = { active: "orin", profiles: [{ id: "orin", name: "Orin", avatar: null, created: new Date().toISOString() }] };
     await mkdir(join(PDIR, "orin"), { recursive: true });
-    await writeAtomic(tasksFile("orin"), json({ v: 1, tasks: [] }));
+    await writeAtomic(tasksFile("orin"), json({ v: 2, lists: cleanLists(null), tasks: [] }));
     await writeAtomic(PROFILES, json(db));
   }
   db.profiles ||= [];
   return db;
 }
-const readTasks = async (id) => ((await readJsonFile(tasksFile(id), { tasks: [] })).tasks || []).map(cleanTask).filter(Boolean);
+// One file per person: { v, lists, tasks }. A v1 file (no lists) gets the starting lists; its tasks keep their list ids.
+// The rules in core.mjs read the person's lists, so set them before checking tasks (one request at a time per file).
+async function readData(id) {
+  const file = await readJsonFile(tasksFile(id), { tasks: [] });
+  const lists = setLists(cleanLists(file.lists));
+  return { lists, tasks: (file.tasks || []).map(cleanTask).filter(Boolean) };
+}
+const readTasks = async (id) => (await readData(id)).tasks;
 
 async function api(req, res, url) {
   const { pathname: p } = url;
@@ -52,7 +59,8 @@ async function api(req, res, url) {
   if (req.method === "GET" && p === "/api/state") {
     const db = await readProfiles();
     const prof = db.profiles.find((x) => x.id === q("profile")) || db.profiles.find((x) => x.id === db.active) || db.profiles[0] || null;
-    return send(res, 200, { profiles: db.profiles, profile: prof?.id || null, tasks: prof ? await readTasks(prof.id) : [] });
+    const data = prof ? await readData(prof.id) : { lists: cleanLists(null), tasks: [] };
+    return send(res, 200, { profiles: db.profiles, profile: prof?.id || null, ...data });
   }
 
   if (req.method === "POST" && p === "/api/tasks") {
@@ -61,10 +69,13 @@ async function api(req, res, url) {
     const db = await readProfiles();
     if (!db.profiles.some((x) => x.id === body.profile)) return send(res, 400, { error: "Pick or create a profile first" });
     if (!Array.isArray(body.tasks)) return send(res, 400, { error: "Bad task list" });
+    const before = await readData(body.profile);
+    const lists = setLists(Array.isArray(body.lists) ? cleanLists(body.lists) : before.lists);
     const tasks = purgeTrash(body.tasks.slice(0, 20000).map(cleanTask).filter(Boolean));
-    const before = await readTasks(body.profile);
-    const changes = diffTasks(before, tasks);
-    await writeAtomic(tasksFile(body.profile), json({ v: 1, saved: new Date().toISOString(), tasks }));
+    const changes = diffTasks(before.tasks, tasks);
+    const listsChanged = JSON.stringify(before.lists) !== JSON.stringify(lists);
+    if (listsChanged) changes.push({ op: "lists", id: "-", title: `${lists.length} lists` });
+    await writeAtomic(tasksFile(body.profile), json({ v: 2, saved: new Date().toISOString(), lists, tasks }));
     if (changes.length) {
       const at = new Date().toISOString(), why = str(body.label, 80);
       await appendFile(eventsFile(body.profile), changes.map((c) => JSON.stringify({ at, why, ...c })).join("\n") + "\n", "utf8");
@@ -103,7 +114,7 @@ async function api(req, res, url) {
         while (find(id)) id = `${slugId(name) || "person"}-${n++}`;
         db.profiles.push({ id, name, avatar: null, created: new Date().toISOString() });
         await mkdir(join(PDIR, id), { recursive: true });
-        await writeAtomic(tasksFile(id), json({ v: 1, tasks: [] }));
+        await writeAtomic(tasksFile(id), json({ v: 2, lists: cleanLists(null), tasks: [] }));
         db.active = id;
       }
     } else if (body.action === "select") {
