@@ -13,7 +13,11 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { send, readJson, serveFile, guard } from "../../shared/node/http.mjs";
 import { writeAtomic, readJsonFile } from "../../shared/node/files.mjs";
-import { cleanTask, cleanLists, cleanFilters, diffTasks, purgeTrash, toICS, setLists } from "./js/core.mjs";
+import { lookup } from "node:dns/promises";
+import { randomBytes } from "node:crypto";
+import { cleanTask, cleanLists, cleanFilters, diffTasks, purgeTrash, toICS, setLists, parseICS, expandEvents, isoDay, addDays } from "./js/core.mjs";
+import { secretStore } from "./lib/secrets.mjs";
+import { ask as askClaude, testKey, MODEL } from "./lib/assistant.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const SHARED = resolve(ROOT, "..", "..", "shared");
@@ -48,9 +52,63 @@ async function readProfiles() {
 async function readData(id) {
   const file = await readJsonFile(tasksFile(id), { tasks: [] });
   const lists = setLists(cleanLists(file.lists));
-  return { lists, filters: cleanFilters(file.filters), tasks: (file.tasks || []).map(cleanTask).filter(Boolean) };
+  return { lists, filters: cleanFilters(file.filters), tasks: (file.tasks || []).map(cleanTask).filter(Boolean), saved: file.saved || null };
 }
 const readTasks = async (id) => (await readData(id)).tasks;
+
+// Writes go one at a time per server. `base` is the `saved` stamp the writer read: if the file changed since
+// (another tab, the assistant, MCP), the write is refused with 409 and the writer reloads, so nothing is overwritten.
+let queue = Promise.resolve();
+const serial = (fn) => { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; };
+const httpError = (status, message) => Object.assign(new Error(message), { status });
+const writeData = (id, body) => serial(async () => {
+  const before = await readData(id);
+  if (body.base && before.saved && body.base !== before.saved) throw httpError(409, "Changed somewhere else; reloading.");
+  const lists = setLists(Array.isArray(body.lists) ? cleanLists(body.lists) : before.lists);
+  const tasks = purgeTrash(body.tasks.slice(0, 20000).map(cleanTask).filter(Boolean));
+  const changes = diffTasks(before.tasks, tasks);
+  if (JSON.stringify(before.lists) !== JSON.stringify(lists)) changes.push({ op: "lists", id: "-", title: `${lists.length} lists` });
+  const filters = Array.isArray(body.filters) ? cleanFilters(body.filters) : before.filters;
+  if (JSON.stringify(before.filters) !== JSON.stringify(filters)) changes.push({ op: "filters", id: "-", title: `${filters.length} filters` });
+  const saved = new Date().toISOString();
+  await writeAtomic(tasksFile(id), json({ v: 2, saved, lists, filters, tasks }));
+  if (changes.length) await appendFile(eventsFile(id), changes.map((c) => JSON.stringify({ at: saved, why: str(body.label, 80), ...c })).join("\n") + "\n", "utf8");
+  return { ok: true, count: tasks.length, changes: changes.length, saved };
+});
+
+// ---------- per-person settings: secrets encrypted (lib/secrets.mjs), the rest in settings.json ----------
+const secrets = secretStore(DATA);
+const pdir = (id) => join(PDIR, id);
+const settingsFile = (id) => join(PDIR, id, "settings.json");
+const readSettings = async (id) => ({ calendarList: "quick", autoImport: false, ...(await readJsonFile(settingsFile(id), {})) });
+
+// ---------- a linked calendar (Proton Calendar share link, or any .ics URL), read-only ----------
+const calCache = new Map();
+const PRIVATE_IP = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|::1$|::$|f[cd]|fe80)/i;
+async function checkCalendarUrl(raw) {
+  let u;
+  try { u = new URL(String(raw).trim().replace(/^webcal:/i, "https:")); } catch { throw httpError(400, "That is not a link. Paste the full https:// link."); }
+  if (u.protocol !== "https:") throw httpError(400, "Use an https:// link.");
+  // never let the server fetch something on this PC or the local network (SSRF)
+  const { address } = await lookup(u.hostname).catch(() => { throw httpError(400, `Cannot find ${u.hostname}.`); });
+  if (PRIVATE_IP.test(address)) throw httpError(400, "That link points inside this network.");
+  return u.href;
+}
+async function calendarEvents(id, { force = false } = {}) {
+  const url = await secrets.get(pdir(id), "calendarUrl");
+  if (!url) return { linked: false, events: [] };
+  const hit = calCache.get(id);
+  if (!force && hit && hit.url === url && Date.now() - hit.at < 10 * 60e3) return hit;
+  const r = await fetch(await checkCalendarUrl(url), { redirect: "error", signal: AbortSignal.timeout(15000), headers: { accept: "text/calendar" } })
+    .catch(() => { throw httpError(502, "The calendar could not be reached."); });
+  if (!r.ok) throw httpError(502, r.status === 404 ? "The calendar link no longer works. Make a new share link." : `The calendar answered ${r.status}.`);
+  const text = (await r.text()).slice(0, 5_000_000);
+  if (!/BEGIN:VCALENDAR/.test(text)) throw httpError(502, "That link did not return a calendar (.ics).");
+  const today = isoDay();
+  const v = { linked: true, url, at: Date.now(), fetched: new Date().toISOString(), events: expandEvents(parseICS(text), addDays(today, -31), addDays(today, 365)) };
+  calCache.set(id, v);
+  return v;
+}
 
 async function api(req, res, url) {
   const { pathname: p } = url;
@@ -69,20 +127,67 @@ async function api(req, res, url) {
     const db = await readProfiles();
     if (!db.profiles.some((x) => x.id === body.profile)) return send(res, 400, { error: "Pick or create a profile first" });
     if (!Array.isArray(body.tasks)) return send(res, 400, { error: "Bad task list" });
-    const before = await readData(body.profile);
-    const lists = setLists(Array.isArray(body.lists) ? cleanLists(body.lists) : before.lists);
-    const tasks = purgeTrash(body.tasks.slice(0, 20000).map(cleanTask).filter(Boolean));
-    const changes = diffTasks(before.tasks, tasks);
-    const listsChanged = JSON.stringify(before.lists) !== JSON.stringify(lists);
-    if (listsChanged) changes.push({ op: "lists", id: "-", title: `${lists.length} lists` });
-    const filters = Array.isArray(body.filters) ? cleanFilters(body.filters) : before.filters;
-    if (JSON.stringify(before.filters) !== JSON.stringify(filters)) changes.push({ op: "filters", id: "-", title: `${filters.length} filters` });
-    await writeAtomic(tasksFile(body.profile), json({ v: 2, saved: new Date().toISOString(), lists, filters, tasks }));
-    if (changes.length) {
-      const at = new Date().toISOString(), why = str(body.label, 80);
-      await appendFile(eventsFile(body.profile), changes.map((c) => JSON.stringify({ at, why, ...c })).join("\n") + "\n", "utf8");
+    return send(res, 200, await writeData(body.profile, body));
+  }
+
+  if (p === "/api/settings") {
+    const db = await readProfiles();
+    const b = req.method === "POST" ? await readJson(req) : null;
+    const id = b ? b.profile : q("profile");
+    if (!db.profiles.some((x) => x.id === id)) return send(res, 400, { error: "Pick a profile first" });
+    const set = await readSettings(id);
+    if (b) {
+      if ("claudeKey" in b) {
+        const k = str(b.claudeKey, 300).trim();
+        if (k) {
+          if (!/^sk-ant-[\w-]{20,}$/.test(k)) return send(res, 400, { error: "That does not look like a Claude API key (it starts with sk-ant-)." });
+          try { await testKey(k); } catch (e) { return send(res, 400, { error: e.status === 501 ? e.message : "Claude did not accept this key. Check that it is active and has credit." }); }
+        }
+        await secrets.set(pdir(id), "claudeKey", k || null);
+      }
+      if ("calendarUrl" in b) {
+        const u = str(b.calendarUrl, 2000).trim();
+        await secrets.set(pdir(id), "calendarUrl", u ? await checkCalendarUrl(u) : null);
+        calCache.delete(id);
+        if (u) await calendarEvents(id, { force: true });
+      }
+      if (typeof b.calendarList === "string") set.calendarList = b.calendarList.slice(0, 40);
+      if (typeof b.autoImport === "boolean") set.autoImport = b.autoImport;
+      if (b.feed === "new") await secrets.set(pdir(id), "feedToken", randomBytes(24).toString("base64url"));
+      if (b.feed === "off") await secrets.set(pdir(id), "feedToken", null);
+      await writeAtomic(settingsFile(id), json(set));
     }
-    return send(res, 200, { ok: true, count: tasks.length, changes: changes.length });
+    const key = await secrets.get(pdir(id), "claudeKey"), cal = await secrets.get(pdir(id), "calendarUrl"), feed = await secrets.get(pdir(id), "feedToken");
+    return send(res, 200, {
+      claude: { set: !!key, hint: secrets.hint(key), model: MODEL },
+      calendar: { linked: !!cal, host: cal ? new URL(cal).host : null, list: set.calendarList, autoImport: set.autoImport },
+      feed: feed ? `/api/feed/${feed}.ics` : null,
+    });
+  }
+
+  if (req.method === "GET" && p === "/api/calendar/events") {
+    const id = q("profile");
+    if (!/^[a-z0-9-]+$/.test(id || "")) return send(res, 400, { error: "Bad profile" });
+    const c = await calendarEvents(id, { force: q("force") === "1" });
+    return send(res, 200, { linked: c.linked, fetched: c.fetched || null, events: c.events });
+  }
+
+  if (req.method === "POST" && p === "/api/assistant") {
+    const body = await readJson(req);
+    const db = await readProfiles();
+    const prof = db.profiles.find((x) => x.id === body.profile);
+    if (!prof) return send(res, 400, { error: "Pick a profile first" });
+    const apiKey = await secrets.get(pdir(prof.id), "claudeKey");
+    if (!apiKey) return send(res, 400, { error: "Add your Claude API key first: ⋯ → Claude assistant.", needKey: true });
+    const history = (Array.isArray(body.messages) ? body.messages : []).filter((m) => ["user", "assistant"].includes(m?.role) && typeof m.text === "string" && m.text.trim());
+    if (!history.length || history.at(-1).role !== "user") return send(res, 400, { error: "Type what Claude should do." });
+    const store = {
+      load: async () => ({ profile: prof.id, ...(await readData(prof.id)) }),
+      save: (s, tasks, label) => writeData(prof.id, { lists: s.lists, filters: s.filters, tasks, base: s.saved, label: `assistant: ${label}`.slice(0, 80) }),
+      events: async () => (await calendarEvents(prof.id)).events,
+    };
+    try { return send(res, 200, await askClaude({ apiKey, store, history, today: isoDay(), name: prof.name })); }
+    catch (e) { return send(res, e.status || 502, { error: e.message, ...(e.partial || {}) }); }
   }
 
   if (req.method === "GET" && p === "/api/events") {
@@ -91,6 +196,19 @@ async function api(req, res, url) {
     const text = await readFile(eventsFile(id), "utf8").catch(() => "");
     const lines = text.trim().split("\n").filter(Boolean).slice(-Math.min(1000, Number(q("limit")) || 200));
     return send(res, 200, { events: lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean).reverse() });
+  }
+
+  if (req.method === "GET" && /^\/api\/feed\/[\w-]{20,}\.ics$/.test(p)) {
+    // a secret link a calendar app can subscribe to (Proton: Add calendar → From URL). It must be reachable by the
+    // calendar's servers, so it only works once Planner is hosted; on this PC it serves downloads and tests.
+    const token = p.slice("/api/feed/".length, -4);
+    const db = await readProfiles();
+    for (const prof of db.profiles) {
+      if ((await secrets.get(pdir(prof.id), "feedToken")) !== token) continue;
+      res.writeHead(200, { "Content-Type": "text/calendar; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+      return res.end(toICS(await readTasks(prof.id), { name: `Planner · ${prof.name}` }));
+    }
+    return send(res, 404, { error: "Not found" });
   }
 
   if (req.method === "GET" && p === "/api/calendar.ics") {
@@ -172,7 +290,7 @@ const server = createServer(async (req, res) => {
     }
     let rel = decodeURIComponent(url.pathname).replace(/^\/+/, "");
     if (!rel || rel.endsWith("/")) rel += "index.html";
-    if (/^(data|tests)\//.test(rel) || /^(server|mcp)\.mjs$/.test(rel)) return send(res, 403, "Forbidden", "text/plain; charset=utf-8");
+    if (/^(data|tests|lib|node_modules)\//.test(rel) || /^package(-lock)?\.json$/.test(rel) || /^(server|mcp)\.mjs$/.test(rel)) return send(res, 403, "Forbidden", "text/plain; charset=utf-8");
     return await serveFile(res, ROOT, rel);
   } catch (err) {
     if (err.code === "ENOENT") return send(res, 404, "Not found", "text/plain; charset=utf-8");

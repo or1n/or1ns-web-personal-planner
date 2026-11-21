@@ -68,6 +68,52 @@ The hint next to the box shows how it was read before you press Enter.
 - `tokens`, `layout`, `components`: including `.profile-btn`, `.avatar` and `.ico`, which were added to shared for this app.
 - `ui` (theme), `tooltip`, `feedback` (toasts with Undo), `dialog`, `history` (undo), `drag` (reorder) and `image` (avatars).
 
+## Ask Claude (inside the page)
+
+**✦ Ask Claude** (or C) opens a side panel: type what Claude should do ("plan my day: chill first, then Military…",
+"what is late?", "add the steps for the nieuwsbrief"). Claude uses the same tools as the MCP server below
+(`lib/tools.mjs`). Everything it changes is one undo step (Ctrl+Z) and shows in the change history as "assistant: …".
+
+- **Your own key:** each person adds their own Claude API key (⋯ → Claude assistant), from
+  console.anthropic.com → API keys, and pays Anthropic for their own use. This is the usual setup for free,
+  open-source apps: nobody pays for anyone else, and claude.ai subscriptions cannot be used by other apps.
+- **Key safety:** the key is checked with Claude, then stored encrypted (AES-256-GCM, `lib/secrets.mjs`) in
+  `data/profiles/<id>/secrets.enc`. The page never receives it back, only `…last4`. The master key is
+  `data/.master-key`, or `PLANNER_MASTER_KEY` on a shared host, so the key and the data are kept apart.
+- **Model:** `claude-opus-5-5` with adaptive thinking at medium effort, through the official SDK's tool runner
+  (`lib/assistant.mjs`). Server-side refusal fallback is on. Errors come back in plain words: wrong key, no credit, busy.
+- **Safe writes:** every write sends the version it read (`base`). If the data changed in between (another tab, Claude, MCP),
+  the server answers 409 and the page reloads instead of overwriting.
+
+The SDK is the one dependency (`npm install`; `Start Planner.cmd` does it once). Without it Planner still runs; only the assistant is off.
+
+## Calendar: Proton Calendar (or any .ics link)
+
+⋯ → **Calendar (Proton)**. Research (Nov 2026): Proton Calendar has **no public API and no CalDAV**, and Proton Mail Bridge
+does not cover the calendar. So no app can log in to it or write to it. These two routes work, with no password:
+
+1. **Proton → Planner (read):** in Proton Calendar on the web, open Settings → Calendars → your calendar → Share →
+   Share with anyone → Create link (Full view). Paste that link in Planner. The link is a secret and is stored encrypted.
+   Events then show in My Day and the Week, with **+** to turn one into a task. Tasks made from events follow later
+   changes of title and date. Optionally, every event of the next 14 days becomes a task by itself.
+   Planner re-reads the link every 10 minutes and on Refresh. The server only fetches public https addresses
+   (no local network), with a 15 s timeout and a 5 MB limit.
+2. **Planner → Proton (tasks in your calendar):** make a secret subscribe link in the same dialog. In Proton Calendar,
+   choose + Add calendar → Add calendar from URL. Proton refreshes subscribed calendars every few hours on its own schedule.
+   Proton's servers must be able to reach the link, so this needs Planner on a public address (see Publishing).
+   Until then, **Download .ics** and import it (Proton: Settings → Import).
+
+If Proton ever ships CalDAV or an API, `lib/` is the place for a two-way sync; tasks already keep `ext.uid` to match events.
+
+## Publishing (free, open source)
+
+Before Planner goes on a public address:
+- add sign-in per person (for example passkeys or email links). Profiles are not accounts yet, and the server trusts this PC;
+- run it behind HTTPS and add the public host to the shared `guard` allow-list;
+- set `PLANNER_MASTER_KEY` and keep `data/` out of the web root and backups that others can read;
+- add rate limits on `/api/assistant` and `/api/settings`.
+`server.mjs` already refuses other sites' requests, never serves `data/`, `lib/` or `node_modules/`, and keeps secrets out of the page.
+
 ## Assistants (MCP)
 
 `mcp.mjs` is an MCP server (stdio, Node built-ins only). It lets Claude or any MCP client read and plan your tasks
