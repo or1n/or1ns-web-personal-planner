@@ -8,6 +8,8 @@
 //
 // Run:   node server.mjs      then open http://localhost:8780
 import { createServer } from "node:http";
+import { shield } from "../../shared/node/guard.mjs";
+import { userDataDir, startMirror, storageRoutes } from "../../shared/node/userdir.mjs";
 import { mkdir, writeFile, appendFile, readFile, rename } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,7 +23,9 @@ import { ask as askClaude, testKey, MODEL } from "./lib/assistant.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const SHARED = resolve(ROOT, "..", "..", "shared");
-const DATA = join(ROOT, "data");
+const LEGACY_DATA = join(ROOT, "data");
+const DATA = userDataDir({ suite: "PersonalSuite", app: "planner", legacy: LEGACY_DATA });   // your data lives in your AppData (PersonalSuite); the old folder is only copied from, once
+const STORE = { suite: "PersonalSuite", app: "planner", dir: DATA }; startMirror(STORE);
 const PROFILES = join(DATA, "profiles.json");
 const PDIR = join(DATA, "profiles");
 const PORT = Number(process.env.PORT) || 8780;
@@ -278,10 +282,12 @@ async function api(req, res, url) {
 }
 
 const server = createServer(async (req, res) => {
+  if (shield(req, res)) return;   // privacy headers, robots.txt, no scrapers, human-pace limit for anyone but this PC
   try {
     const blocked = guard(req, { port: PORT, header: HEADER });
     if (blocked) return send(res, 403, { error: blocked });
     const url = new URL(req.url, `http://localhost:${PORT}`);
+    if (url.pathname.startsWith("/api/storage") && await storageRoutes(req, res, url.pathname, STORE, { send: (r, st, b) => send(r, st, b), readJson })) return;
     if (url.pathname.startsWith("/api/")) return await api(req, res, url);
     if (url.pathname.startsWith("/shared/")) {
       const rel = decodeURIComponent(url.pathname.slice("/shared/".length));
