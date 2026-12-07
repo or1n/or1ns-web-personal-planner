@@ -1,1 +1,1 @@
-{"name":"planner","private":true,"type":"module","license":"MIT","engines":{"node":">=20"},"scripts":{"start":"node server.mjs","test":"node --test tests/","mcp":"node mcp.mjs"},"dependencies":{"@anthropic-ai/sdk":"^1.12.0"}}
+{"name":"planner","private":true,"type":"module","license":"MIT","engines":{"node":">=20"},"scripts":{"start":"node server.mjs","test":"node --test tests/"}}

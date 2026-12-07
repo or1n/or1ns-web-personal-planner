@@ -10,11 +10,6 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-rem The Claude assistant needs the official Anthropic SDK; everything else runs without it.
-if not exist "node_modules\@anthropic-ai\sdk" (
-  echo [%time%] Installing the Claude SDK once (npm install^)...
-  call npm install --no-fund --no-audit
-)
 if /i not "%~1"=="/noopen" start "" http://localhost:8780
 node server.mjs
 pause

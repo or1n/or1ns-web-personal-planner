@@ -30,13 +30,11 @@
     </form>
 
     <div class="topbar__actions">
-      <button id="chat-btn" class="btn btn--ghost btn--sm pl-chat-btn" type="button" aria-controls="chat" aria-expanded="false" title="Tell Claude what to do with your planner (C)"><span aria-hidden="true">✦</span> Ask Claude</button>
       <button id="undo-btn" class="icon-btn" type="button" aria-label="Undo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
       <button id="redo-btn" class="icon-btn" type="button" aria-label="Redo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
       <button id="menu-btn" class="icon-btn" type="button" aria-label="More: export, import, calendar, shortcuts" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
       <div class="pl-menu" id="more-menu" role="menu" hidden>
         <button type="button" role="menuitem" data-act="calendar">Calendar (Proton) …</button>
-        <button type="button" role="menuitem" data-act="claude">Claude assistant …</button>
         <button type="button" role="menuitem" data-act="ics">Download tasks as .ics</button>
         <button type="button" role="menuitem" data-act="export">Export everything (.json)</button>
         <button type="button" role="menuitem" data-act="import">Import from .json…</button>
@@ -74,19 +72,6 @@
     <aside class="pl-detail" id="detail" aria-label="Task details" hidden></aside>
   </div>
 
-  <aside class="pl-chat" id="chat" aria-label="Ask Claude" hidden>
-    <header class="pl-chat__head">
-      <strong><span aria-hidden="true">✦</span> Ask Claude</strong>
-      <span class="small muted" id="chat-sub">Uses your own Claude API key</span>
-      <button class="icon-btn" type="button" data-chat="clear" title="Start a new conversation" aria-label="New conversation">⟲</button>
-      <button class="icon-btn" type="button" data-chat="close" aria-label="Close (Esc)">✕</button>
-    </header>
-    <div class="pl-chat__log" id="chat-log" aria-live="polite"></div>
-    <form class="pl-chat__form" id="chat-form">
-      <textarea class="input" id="chat-input" rows="3" maxlength="4000" placeholder="e.g. Plan my day: chill first, then Military, BC, Monoframe, then packing" aria-label="What should Claude do?"></textarea>
-      <div class="pl-chat__row"><span class="small muted">Enter sends · Shift+Enter new line</span><button class="btn btn--primary btn--sm" type="submit" id="chat-send">Send</button></div>
-    </form>
-  </aside>
 </div>
 <script type="module" src="js/app.mjs?v=9"></script>
 <script type="module" src="/shared/js/suite-bar.mjs?app=planner&header=x-planner-app"></script>

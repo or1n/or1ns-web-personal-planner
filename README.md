@@ -69,25 +69,6 @@ The hint next to the box shows how it was read before you press Enter.
 - `tokens`, `layout`, `components`: including `.profile-btn`, `.avatar` and `.ico`, which were added to shared for this app.
 - `ui` (theme), `tooltip`, `feedback` (toasts with Undo), `dialog`, `history` (undo), `drag` (reorder) and `image` (avatars).
 
-## Ask Claude (inside the page)
-
-**✦ Ask Claude** (or C) opens a side panel: type what Claude should do ("plan my day: chill first, then Military…",
-"what is late?", "add the steps for the nieuwsbrief"). Claude uses the same tools as the MCP server below
-(`lib/tools.mjs`). Everything it changes is one undo step (Ctrl+Z) and shows in the change history as "assistant: …".
-
-- **Your own key:** each person adds their own Claude API key (⋯ → Claude assistant), from
-  console.anthropic.com → API keys, and pays Anthropic for their own use. This is the usual setup for free,
-  open-source apps: nobody pays for anyone else, and claude.ai subscriptions cannot be used by other apps.
-- **Key safety:** the key is checked with Claude, then stored encrypted (AES-256-GCM, `lib/secrets.mjs`) in
-  `data/profiles/<id>/secrets.enc`. The page never receives it back, only `…last4`. The master key is
-  `data/.master-key`, or `PLANNER_MASTER_KEY` on a shared host, so the key and the data are kept apart.
-- **Model:** `claude-opus-5-5` with adaptive thinking at medium effort, through the official SDK's tool runner
-  (`lib/assistant.mjs`). Server-side refusal fallback is on. Errors come back in plain words: wrong key, no credit, busy.
-- **Safe writes:** every write sends the version it read (`base`). If the data changed in between (another tab, Claude, MCP),
-  the server answers 409 and the page reloads instead of overwriting.
-
-The SDK is the one dependency (`npm install`; `Start Planner.cmd` does it once). Without it Planner still runs; only the assistant is off.
-
 ## Calendar: Proton Calendar (or any .ics link)
 
 ⋯ → **Calendar (Proton)**. Research (Nov 2026): Proton Calendar has **no public API and no CalDAV**, and Proton Mail Bridge
@@ -112,26 +93,8 @@ Before Planner goes on a public address:
 - add sign-in per person (for example passkeys or email links). Profiles are not accounts yet, and the server trusts this PC;
 - run it behind HTTPS and add the public host to the shared `guard` allow-list;
 - set `PLANNER_MASTER_KEY` and keep `data/` out of the web root and backups that others can read;
-- add rate limits on `/api/assistant` and `/api/settings`.
+- add rate limits on `/api/settings`.
 `server.mjs` already refuses other sites' requests, never serves `data/`, `lib/` or `node_modules/`, and keeps secrets out of the page.
-
-## Assistants (MCP)
-
-`mcp.mjs` is an MCP server (stdio, Node built-ins only). It lets Claude or any MCP client read and plan your tasks
-through the running Planner server, so the page, undo and the change history stay in step. Changes show in the history
-as "assistant: …". It never deletes for good; the most it does is move a task to the bin.
-
-Tools: `planner_overview`, `list_tasks` (day, week, a list, a filter or search), `add_task` (quick-add text such as
-`Agenda #bc fri !1 ~45m`, plus steps), `update_task`, `complete_task`, `plan_tasks` (put tasks on a day),
-`checklist` (add, tick, remove steps), `move_to_bin`.
-
-Connect it (the Planner server must be running):
-- Claude Code: `claude mcp add planner -- node "C:/Users/me/work-files/web-apps/personal/planner/mcp.mjs"`
-- Claude Desktop: Settings → Developer → Edit config, then add
-  `"planner": { "command": "node", "args": ["C:/Users/me/work-files/web-apps/personal/planner/mcp.mjs"] }` under `mcpServers`.
-- Options: `PLANNER_PROFILE` (a profile id; the default is the active one), `PLANNER_URL`.
-
-Try asking: "Plan my week from my Military and BC tasks", "What is late?", "Add a checklist for the PV borrel".
 
 ## Calendars
 
@@ -144,7 +107,7 @@ The file is a one-time copy; see the roadmap for live sync.
 
 ## Roadmap (the data is ready for these)
 
-1. ~~Plan the week~~, ~~subtasks/checklists~~, ~~saved filters~~ and ~~agent hooks (MCP)~~: done in v3.
+1. ~~Plan the week~~, ~~subtasks/checklists~~ and ~~saved filters~~: done in v3.
 2. **Time-blocking:** a start time and length per task. `estimate_min` exists. Then compare estimated and actual time, with a timer that writes the actual time.
 3. **Live calendar sync:**
    - a subscribable `.ics` URL, which needs the server reachable by the calendar, so hosting with a secret link;
@@ -152,7 +115,7 @@ The file is a one-time copy; see the roadmap for live sync.
 4. **Subtasks or checklist steps:** progress could come from the steps.
 5. **Offline and installable:** a service worker, and IndexedDB as the local store. The manifest is already in place.
 6. **Statistics:** from `events.jsonl` and the repeat logs: streaks, done per list per week, and estimate accuracy.
-7. **Agent hooks:** the clean JSON schema and change log are ready for an API or MCP tool, so an assistant can add or plan tasks.
+7. **Data access:** the clean JSON schema and change log are ready for an API.
 8. ~~Own lists~~: done in v2 (tree, colour, priority, per profile).
 9. **Saved filters / smart lists:** e.g. "all high priority across Military", stored like lists with a query.
 10. **Shared lists:** BC Helmbloem or PV with other people, which needs sync and an owner per list.
