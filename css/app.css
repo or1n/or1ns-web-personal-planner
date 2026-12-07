@@ -2,16 +2,9 @@
    Colours: calm ink and teal with a warm gold for "today", its own palette over the shared tokens.
    Each list has a hue (--h, set per list from js/core.mjs) used for its dot and chip only. */
 :root { --frame-max: 1500px; --row-h: 44px; --radius: 4px; }   /* softer corners than the shared default, via its token */
-:root[data-theme="dark"] {
-  --bg: #12151a; --bg-2: #171b22; --panel: #1b2029; --panel-2: #232a35; --border: #2f3846;
-  --fg: #e6ebf2; --muted: #93a0b2; --accent: #5fd4c4; --accent-ink: #062320; --link: #7cc7ff;
-  --today: #f3c969; --l: 62%; --s: 55%;
-}
-:root[data-theme="light"] {
-  --bg: #f4f6f9; --bg-2: #eceff4; --panel: #ffffff; --panel-2: #f1f4f8; --border: #d5dbe4;
-  --fg: #1c2430; --muted: #5d6878; --accent: #0f8b80; --accent-ink: #ffffff; --link: #1f63b5;
-  --today: #b07d10; --l: 42%; --s: 60%;
-}
+/* base colours come from the shared Personal theme (themes/personal.css); only the meaning colours below are the Planner's own */
+:root[data-theme="dark"] { --today: #f3c969; --l: 62%; --s: 55%; }
+:root[data-theme="light"] { --today: #b07d10; --l: 42%; --s: 60%; }
 /* sub-lists: same hue as their top list, a shade lighter or darker (--tone, --sat from core.listColor) */
 .list-hue { --c: hsl(var(--h, 200) calc(var(--s) + var(--sat, 0%)) calc(var(--l) + var(--tone, 0%))); }
 
