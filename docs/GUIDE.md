@@ -4,7 +4,7 @@
 > **How this is made.** I'm a software developer (or1n). I build and learn in the open and use AI coding assistants, mainly Claude (Anthropic), to draft, review and explain code. I design, test and decide every change myself. This is stated openly.
 <!-- shared:end -->
 
-Your lists and a day list, per person, built on the shared UI in `../../shared`. It runs locally and keeps its data on
+Your lists and a day list, per person, built on the shared UI in `../../../shared`. It runs locally and keeps its data on
 this PC.
 
 **Start:** double-click `Start Planner.cmd` (or run `node server.mjs`), then open http://localhost:8780.
