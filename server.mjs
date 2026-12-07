@@ -19,7 +19,6 @@ import { lookup } from "node:dns/promises";
 import { randomBytes } from "node:crypto";
 import { cleanTask, cleanLists, cleanFilters, diffTasks, purgeTrash, toICS, setLists, parseICS, expandEvents, isoDay, addDays } from "./js/core.mjs";
 import { secretStore } from "./lib/secrets.mjs";
-import { ask as askClaude, testKey, MODEL } from "./lib/assistant.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const SHARED = resolve(ROOT, "..", "..", "shared");
@@ -61,7 +60,7 @@ async function readData(id) {
 const readTasks = async (id) => (await readData(id)).tasks;
 
 // Writes go one at a time per server. `base` is the `saved` stamp the writer read: if the file changed since
-// (another tab, the assistant, MCP), the write is refused with 409 and the writer reloads, so nothing is overwritten.
+// (another tab, another tab), the write is refused with 409 and the writer reloads, so nothing is overwritten.
 let queue = Promise.resolve();
 const serial = (fn) => { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; };
 const httpError = (status, message) => Object.assign(new Error(message), { status });
@@ -141,14 +140,6 @@ async function api(req, res, url) {
     if (!db.profiles.some((x) => x.id === id)) return send(res, 400, { error: "Pick a profile first" });
     const set = await readSettings(id);
     if (b) {
-      if ("claudeKey" in b) {
-        const k = str(b.claudeKey, 300).trim();
-        if (k) {
-          if (!/^sk-ant-[\w-]{20,}$/.test(k)) return send(res, 400, { error: "That does not look like a Claude API key (it starts with sk-ant-)." });
-          try { await testKey(k); } catch (e) { return send(res, 400, { error: e.status === 501 ? e.message : "Claude did not accept this key. Check that it is active and has credit." }); }
-        }
-        await secrets.set(pdir(id), "claudeKey", k || null);
-      }
       if ("calendarUrl" in b) {
         const u = str(b.calendarUrl, 2000).trim();
         await secrets.set(pdir(id), "calendarUrl", u ? await checkCalendarUrl(u) : null);
@@ -161,9 +152,8 @@ async function api(req, res, url) {
       if (b.feed === "off") await secrets.set(pdir(id), "feedToken", null);
       await writeAtomic(settingsFile(id), json(set));
     }
-    const key = await secrets.get(pdir(id), "claudeKey"), cal = await secrets.get(pdir(id), "calendarUrl"), feed = await secrets.get(pdir(id), "feedToken");
+    const cal = await secrets.get(pdir(id), "calendarUrl"), feed = await secrets.get(pdir(id), "feedToken");
     return send(res, 200, {
-      claude: { set: !!key, hint: secrets.hint(key), model: MODEL },
       calendar: { linked: !!cal, host: cal ? new URL(cal).host : null, list: set.calendarList, autoImport: set.autoImport },
       feed: feed ? `/api/feed/${feed}.ics` : null,
     });
@@ -174,24 +164,6 @@ async function api(req, res, url) {
     if (!/^[a-z0-9-]+$/.test(id || "")) return send(res, 400, { error: "Bad profile" });
     const c = await calendarEvents(id, { force: q("force") === "1" });
     return send(res, 200, { linked: c.linked, fetched: c.fetched || null, events: c.events });
-  }
-
-  if (req.method === "POST" && p === "/api/assistant") {
-    const body = await readJson(req);
-    const db = await readProfiles();
-    const prof = db.profiles.find((x) => x.id === body.profile);
-    if (!prof) return send(res, 400, { error: "Pick a profile first" });
-    const apiKey = await secrets.get(pdir(prof.id), "claudeKey");
-    if (!apiKey) return send(res, 400, { error: "Add your Claude API key first: ⋯ → Claude assistant.", needKey: true });
-    const history = (Array.isArray(body.messages) ? body.messages : []).filter((m) => ["user", "assistant"].includes(m?.role) && typeof m.text === "string" && m.text.trim());
-    if (!history.length || history.at(-1).role !== "user") return send(res, 400, { error: "Type what Claude should do." });
-    const store = {
-      load: async () => ({ profile: prof.id, ...(await readData(prof.id)) }),
-      save: (s, tasks, label) => writeData(prof.id, { lists: s.lists, filters: s.filters, tasks, base: s.saved, label: `assistant: ${label}`.slice(0, 80) }),
-      events: async () => (await calendarEvents(prof.id)).events,
-    };
-    try { return send(res, 200, await askClaude({ apiKey, store, history, today: isoDay(), name: prof.name })); }
-    catch (e) { return send(res, e.status || 502, { error: e.message, ...(e.partial || {}) }); }
   }
 
   if (req.method === "GET" && p === "/api/events") {
@@ -296,7 +268,7 @@ const server = createServer(async (req, res) => {
     }
     let rel = decodeURIComponent(url.pathname).replace(/^\/+/, "");
     if (!rel || rel.endsWith("/")) rel += "index.html";
-    if (/^(data|tests|lib|node_modules)\//.test(rel) || /^package(-lock)?\.json$/.test(rel) || /^(server|mcp)\.mjs$/.test(rel)) return send(res, 403, "Forbidden", "text/plain; charset=utf-8");
+    if (/^(data|tests|lib|node_modules)\//.test(rel) || /^package(-lock)?\.json$/.test(rel) || /^server\.mjs$/.test(rel)) return send(res, 403, "Forbidden", "text/plain; charset=utf-8");
     return await serveFile(res, ROOT, rel);
   } catch (err) {
     if (err.code === "ENOENT") return send(res, 404, "Not found", "text/plain; charset=utf-8");

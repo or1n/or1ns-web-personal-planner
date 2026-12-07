@@ -37,7 +37,7 @@ async function api(path, body) {
   if (!r.ok) throw Object.assign(new Error(j.error || `Request failed (${r.status})`), { status: r.status, data: j });
   return j;
 }
-// Saves are quiet and batched (250 ms). Each carries `base`, the version this page last saw; if Claude, MCP or another
+// Saves are quiet and batched (250 ms). Each carries `base`, the version this page last saw; if another
 // tab changed the data in between, the server answers 409 and the page reloads the latest instead of overwriting it.
 let saveTimer = 0, saveLabel = "", saving = Promise.resolve(), pending = false;
 function save(label) {
@@ -58,7 +58,7 @@ function flush() {
       await load(state.profile);
       history.reset();
       render();
-      toast("Your planner was changed somewhere else (another tab, Claude or MCP), so the latest version is shown.", { tone: "warn", timeout: 6000 });
+      toast("Your planner was changed somewhere else (another tab), so the latest version is shown.", { tone: "warn", timeout: 6000 });
     });
   return saving;
 }
@@ -652,7 +652,6 @@ async function switchProfile(id) {
   history.reset();
   renderProfile();
   render();
-  chat.msgs = [];
   await loadSettings();
   await loadEvents();
 }
@@ -663,7 +662,7 @@ function download(name, text, type) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-const KEYS = [["N or /", "Add a task"], ["0 – 9", "My Day, then each list"], ["W", "The week: drag tasks onto days"], ["C", "Ask Claude"], ["↑ ↓ or J K", "Select a task"], ["Enter", "Open its details"], ["F2", "Rename in the list"], ["X or Space", "Done / not done"], ["T", "Add to or remove from My Day"], ["P · Shift+P", "Later: tomorrow · next week"], ["[ ]", "Progress −10% · +10%"], ["R", "Repeat: none, day, weekday, week, month"], ["!", "Priority: none, low, medium, high"], ["F", "Search all lists"], ["Alt+↑ ↓", "Move up or down"], ["Delete", "Move to the bin (in the bin: delete for good)"], ["U", "Restore from the bin"], ["Ctrl+Z · Ctrl+Y", "Undo · redo"], ["Esc", "Close the details"], ["?", "This list"]];
+const KEYS = [["N or /", "Add a task"], ["0 – 9", "My Day, then each list"], ["W", "The week: drag tasks onto days"], ["↑ ↓ or J K", "Select a task"], ["Enter", "Open its details"], ["F2", "Rename in the list"], ["X or Space", "Done / not done"], ["T", "Add to or remove from My Day"], ["P · Shift+P", "Later: tomorrow · next week"], ["[ ]", "Progress −10% · +10%"], ["R", "Repeat: none, day, weekday, week, month"], ["!", "Priority: none, low, medium, high"], ["F", "Search all lists"], ["Alt+↑ ↓", "Move up or down"], ["Delete", "Move to the bin (in the bin: delete for good)"], ["U", "Restore from the bin"], ["Ctrl+Z · Ctrl+Y", "Undo · redo"], ["Esc", "Close the details"], ["?", "This list"]];
 const QUICK = [["#vault", "list, by the start of its name (#mil, #pv, #eng, #bc, #mono, #shop…)"], ["!1 · !2 · !3", "priority high · medium · low"], ["today · tomorrow · fri · 2026-12-24", "due date (today also puts it on My Day)"], ["every day · weekdays · weekly · monthly · every 2 weeks", "repeat"], ["~30m · ~1h30m", "estimate"]];
 const showKeys = () => ask({ title: "Keyboard and quick add", ok: "Close", cancel: "", wide: true, html: `<dl class="pl-keys">${KEYS.map(([k, v]) => `<dt><kbd class="kbd">${esc(k)}</kbd></dt><dd>${esc(v)}</dd>`).join("")}</dl>
   <h3 class="small" style="margin-top:1rem">Quick add understands</h3><dl class="pl-keys">${QUICK.map(([k, v]) => `<dt><code>${esc(k)}</code></dt><dd>${esc(v)}</dd>`).join("")}</dl>` });
@@ -671,7 +670,6 @@ async function menuAction(act) {
   $("more-menu").hidden = true;
   $("menu-btn").setAttribute("aria-expanded", "false");
   if (act === "keys") return showKeys();
-  if (act === "claude") return claudeDialog();
   if (act === "calendar") return calendarDialog();
   if (act === "ics") {
     await saving;
@@ -869,47 +867,6 @@ function bind() {
   $("profile-btn").addEventListener("click", () => profileDialog());
 
   // keyboard: everything without the mouse (not while typing, not with a dialog open)
-  document.addEventListener("keydown", (e) => {
-    if (e.ctrlKey || e.metaKey || document.querySelector("dialog[open]")) return;
-    const typing = e.target.closest?.("input, textarea, select, [contenteditable]");
-    if (e.key === "Escape" && !typing) {
-      if (!$("more-menu").hidden) { $("more-menu").hidden = true; return; }
-      if (state.sel) { state.sel = null; render(); $("list").focus(); }
-      return;
-    }
-    if (typing) return;
-    const id = state.sel, k = e.key;
-    if ((k === " " || k === "Enter") && e.target.closest?.("button, a, summary")) return; // a focused button keeps its own keys
-    const run = (fn) => { e.preventDefault(); fn(); };
-    if (k === "n" || k === "/") return run(() => $("quick-input").focus());
-    if (k === "?") return run(showKeys);
-    if (k === "f" || k === "F") return run(() => $("search")?.focus());
-    if (k === "w" || k === "W") return run(() => setView("week"));
-    if (/^[0-9]$/.test(k) && !e.altKey) { const v = VIEWS().find((x) => keyOf(x.id) === k); if (v) return run(() => setView(v.id)); }
-    if (e.altKey && (k === "ArrowUp" || k === "ArrowDown") && id) {
-      return run(() => { const rows = visible(), i = rows.findIndex((t) => t.id === id), j = i + (k === "ArrowUp" ? -1 : 2); if (i < 0 || j < 0 || j > rows.length) return; reorder(id, rows[j]?.id ?? null); });
-    }
-    if (k === "ArrowDown" || k === "j") return run(() => moveSel(1));
-    if (k === "ArrowUp" || k === "k") return run(() => moveSel(-1));
-    if (!id) return;
-    const t = byId(id);
-    if (k === "Enter" || k === "e") return run(() => select(id, { focus: true }));
-    if (k === "F2") return run(() => { state.editing = id; renderList(); });
-    if (t?.deleted_at) {
-      if (k === "u" || k === "U") return run(() => restoreTask(id));
-      if (k === "Delete") return run(() => purgeTask(id));
-      return;
-    }
-    if (k === "x" || k === "X" || k === " ") return run(() => toggleDone(id));
-    if (k === "t" || k === "T") return run(() => toggleDay(id));
-    if (k === "p") return run(() => prolong(id, 1));
-    if (k === "P") return run(() => prolong(id, 7));
-    if (k === "[") return run(() => setPct(id, (t.progress || 0) - 10));
-    if (k === "]") return run(() => setPct(id, (t.progress || 0) + 10));
-    if (k === "r" || k === "R") return run(() => cycleRepeat(id));
-    if (k === "!") return run(() => cyclePriority(id));
-    if (k === "Delete" || k === "Backspace") return run(() => trashTask(id));
-  });
 
   // a new day: My Day moves on by itself
   setInterval(() => {
@@ -925,46 +882,12 @@ function bind() {
   });
 }
 
-// ---------- settings: Claude key, linked calendar, feed ----------
-const settings = { claude: { set: false }, calendar: { linked: false, list: "quick", autoImport: false }, feed: null };
+// ---------- settings: linked calendar, feed ----------
+const settings = { calendar: { linked: false, list: "quick", autoImport: false }, feed: null };
 async function loadSettings() {
   try { Object.assign(settings, await api(`/api/settings?profile=${encodeURIComponent(state.profile)}`)); } catch {}
-  $("chat-sub").textContent = settings.claude.set ? `${settings.claude.model} · your key ${settings.claude.hint}` : "Add your Claude API key to start";
 }
 const saveSettings = async (patch) => { Object.assign(settings, await api("/api/settings", { profile: state.profile, ...patch })); await loadSettings(); };
-
-async function claudeDialog() {
-  const s = settings.claude;
-  const done = ask({
-    title: "Claude assistant", ok: "Save", cancel: "Close", wide: true,
-    html: `<div class="stack pl-listedit">
-      <p>Tell Claude in plain words what to do with your planner: “plan my day”, “add the steps for the nieuwsbrief”, “what is late?”. It reads and changes your lists, tasks, checklists and week plan (never deletes for good) and can read your linked calendar.</p>
-      <p class="small muted">Status: ${s.set ? `<strong>key saved</strong> (${esc(s.hint)}), model ${esc(s.model)}` : "<strong>no key yet</strong>"}</p>
-      <ol class="small pl-steps-howto">
-        <li>Sign in at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener noreferrer">console.anthropic.com → API keys</a> and create a key (it starts with <code>sk-ant-</code>).</li>
-        <li>Add a little credit under Billing; you pay Anthropic only for what you use. A typical request costs a few cents.</li>
-        <li>Paste the key below. It is checked, then stored encrypted on this server; the page never sees it again.</li>
-      </ol>
-      <label class="field"><span class="field__label">Claude API key</span><input class="input" name="key" type="password" autocomplete="off" spellcheck="false" placeholder="${s.set ? "Leave empty to keep the saved key" : "sk-ant-…"}"></label>
-      ${s.set ? '<div class="row"><span class="spacer"></span><button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-remove>Remove my key</button></div>' : ""}
-      <p class="small muted">Why your own key: Planner is free and open source, so everyone uses their own Claude account and nobody pays for anyone else. Claude.ai chat subscriptions cannot be used by other apps; an API key is the standard way.</p>
-    </div>`,
-  });
-  const d = document.querySelector("dialog.ask");
-  let remove = false;
-  const ac = new AbortController();
-  done.finally(() => ac.abort());
-  d.addEventListener("click", (e) => { if (e.target.closest("[data-remove]")) { remove = true; dismiss(d); } }, { signal: ac.signal });
-  const ok = await done;
-  const key = d.querySelector("[name=key]")?.value.trim();
-  try {
-    if (remove) { await saveSettings({ claudeKey: "" }); toast("Your key is removed.", { tone: "info" }); return; }
-    if (!ok || !key) return;
-    toast("Checking the key with Claude…", { timeout: 2000 });
-    await saveSettings({ claudeKey: key });
-    toast("Key saved. Press C or “Ask Claude” to start.", { tone: "good" });
-  } catch (e) { toast(e.message, { tone: "bad", timeout: 8000 }); }
-}
 
 async function calendarDialog() {
   const c = settings.calendar;
@@ -1056,66 +979,7 @@ function renderDayEvents() {
   if (ev.length) { const have = importedUids(); box.innerHTML = ev.map((e) => eventHtml(e, have)).join(""); }
 }
 
-// ---------- Ask Claude ----------
-const chat = { msgs: [], busy: false };
-const fmtChat = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/^\s*[-•] (.*)$/gm, "<span class=\"pl-chat__li\">• $1</span>").replace(/\n/g, "<br>");
-const CHAT_TRY = ["Plan my day in a logical order", "What is late, and what should I do first?", "Plan this week around my calendar", "Add checklist steps to my biggest task"];
-function renderChat() {
-  const log = $("chat-log");
-  log.innerHTML = (chat.msgs.length ? chat.msgs.map((m) => `<div class="pl-msg pl-msg--${m.role}${m.error ? " pl-msg--error" : ""}">${fmtChat(m.text)}${m.tools?.length ? `<div class="pl-msg__tools small muted">${esc([...new Set(m.tools)].join(" · "))}</div>` : ""}</div>`).join("")
-    : `<div class="pl-chat__intro small"><p>Say what Claude should do with your planner. It can add, change, plan and tick off tasks, edit checklists and read your linked calendar. Every change can be undone (Ctrl+Z).</p>${settings.claude.set ? "" : '<p><button class="btn btn--primary btn--sm" type="button" data-chat="key">Add your Claude API key</button></p>'}</div>`)
-    + (chat.busy ? '<div class="pl-msg pl-msg--assistant pl-msg--busy">Claude is working<span class="pl-dots"></span></div>' : "")
-    + (!chat.busy && settings.claude.set ? `<div class="pl-chat__try">${CHAT_TRY.map((x) => `<button class="chip" type="button" data-try="${esc(x)}">${esc(x)}</button>`).join("")}</div>` : "");
-  log.scrollTop = log.scrollHeight;
-  $("chat-send").disabled = chat.busy;
-}
-function openChat(open = $("chat").hidden) {
-  $("chat").hidden = !open;
-  $("chat-btn").setAttribute("aria-expanded", String(open));
-  document.body.classList.toggle("has-chat", open);
-  if (open) { renderChat(); $("chat-input").focus(); }
-}
-async function sendChat(text) {
-  text = text.trim();
-  if (!text || chat.busy) return;
-  if (!settings.claude.set) { renderChat(); return claudeDialog(); }
-  chat.msgs.push({ role: "user", text });
-  chat.busy = true;
-  renderChat();
-  await flush();
-  try {
-    const r = await api("/api/assistant", { profile: state.profile, messages: chat.msgs.filter((m) => !m.error).map(({ role, text }) => ({ role, text })) });
-    chat.msgs.push({ role: "assistant", text: r.reply, tools: r.tools });
-    if (r.changed) await takeExternal(`Claude: ${text.slice(0, 50)}`);
-  } catch (e) {
-    chat.msgs.push({ role: "assistant", text: e.message, error: true });
-    if (e.data?.changed) await takeExternal(`Claude: ${text.slice(0, 50)}`);
-  }
-  chat.busy = false;
-  renderChat();
-}
-/** Show what Claude (or MCP) saved, as one undo step: Ctrl+Z puts the planner back as it was before. */
-async function takeExternal(label) {
-  const s = await api(`/api/state?profile=${encodeURIComponent(state.profile)}`);
-  history.record(label);
-  Object.assign(state, { tasks: s.tasks, lists: core.setLists(s.lists), filters: core.setFilters(s.filters), saved: s.saved });
-  render();
-  toast(`${label.slice(0, 60)} · done`, { tone: "good", timeout: 5000, action: { label: "Undo", run: () => history.undo() } });
-}
 function bindExtras() {
-  $("chat-btn").addEventListener("click", () => openChat());
-  $("chat").addEventListener("click", (e) => {
-    const a = e.target.closest("[data-chat]")?.dataset.chat, t = e.target.closest("[data-try]")?.dataset.try;
-    if (a === "close") openChat(false);
-    if (a === "clear") { chat.msgs = []; renderChat(); $("chat-input").focus(); }
-    if (a === "key") claudeDialog();
-    if (t) sendChat(t);
-  });
-  $("chat-form").addEventListener("submit", (e) => { e.preventDefault(); const i = $("chat-input"); const v = i.value; i.value = ""; sendChat(v); });
-  $("chat-input").addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("chat-form").requestSubmit(); }
-    if (e.key === "Escape") { e.stopPropagation(); openChat(false); $("list").focus(); }
-  });
   for (const host of [$("dayevents"), $("week")]) host.addEventListener("click", (e) => { const u = e.target.closest("[data-ev-import]")?.dataset.evImport; if (u) { e.stopPropagation(); importEvent(u); } });
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]") || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
