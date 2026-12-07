@@ -1,0 +1,55 @@
+// Planner in Dutch (the page is written in English). Only the interface: your lists, tasks and notes stay as you typed them.
+import { translatePage } from '/shared/js/i18n-dom.mjs';
+
+const words = {
+  'Lists and your day': 'Lijsten en je dag', 'My Day': 'Mijn dag', 'Week': 'Week', 'Lists': 'Lijsten', 'Filters': 'Filters', '+ New list': '+ Nieuwe lijst', '+ New filter': '+ Nieuw filter',
+  'Sort': 'Sorteren', 'Your order': 'Eigen volgorde', 'This week': 'Deze week', 'Empty the bin': 'Prullenbak legen', 'Not planned yet': 'Nog niet ingepland',
+  'Does not repeat': 'Herhaalt niet', 'Every day': 'Elke dag', 'Every weekday': 'Elke werkdag', 'Every week': 'Elke week', 'Every month': 'Elke maand',
+  'List': 'Lijst', 'Priority': 'Prioriteit', 'Due': 'Deadline', 'Repeat': 'Herhalen', 'Estimate (min)': 'Schatting (min)', 'Took (min)': 'Duurde (min)', 'Notes': 'Notities',
+  'Name': 'Naam', 'Inside': 'Binnen', '— top level —': '— bovenste niveau —',
+  "Colour: a shade of its top list's colour, set there, so a whole section stays one colour family.": 'Kleur: een tint van de kleur van de bovenste lijst (daar in te stellen), zodat een hele sectie één kleurfamilie blijft.',
+  'Colour (lists inside get shades of it)': 'Kleur (lijsten erin krijgen tinten ervan)', 'New tasks repeat': 'Nieuwe taken herhalen',
+  'Lists can hold lists, as deep as you like. A list shows its own tasks and those of every list inside it. Higher priority lists are suggested first on My Day.': 'Lijsten kunnen lijsten bevatten, zo diep als je wilt. Een lijst toont zijn eigen taken en die van elke lijst erin. Lijsten met een hogere prioriteit worden eerst voorgesteld in Mijn dag.',
+  '↑ Move up': '↑ Omhoog', '↓ Move down': '↓ Omlaag', '+ List inside': '+ Lijst erin', 'Delete list': 'Lijst verwijderen',
+  'Lists (each with the lists inside; none ticked = every list)': 'Lijsten (elk met de lijsten erin; niets aangevinkt = alle lijsten)', 'Priority at least': 'Prioriteit minstens',
+  'When': 'Wanneer', 'Words (optional)': 'Woorden (optioneel)', 'Delete filter': 'Filter verwijderen', 'Switch to': 'Wisselen naar', '+ New person': '+ Nieuwe persoon',
+  'Every person has their own lists, day and bin. Click the circle for a picture (up to 1.5 MB); empty edges are cut off.': 'Elke persoon heeft eigen lijsten, een eigen dag en prullenbak. Klik op de cirkel voor een foto (tot 1,5 MB); lege randen worden weggesneden.',
+  'Remove this person': 'Deze persoon verwijderen', 'Quick add understands': 'Snel toevoegen begrijpt', 'No changes yet.': 'Nog geen wijzigingen.',
+  'Refresh now': 'Nu verversen', 'Unlink calendar': 'Agenda ontkoppelen', 'Your secret subscribe link': 'Je geheime abonneerlink', 'Copy': 'Kopiëren', 'Turn off': 'Uitzetten',
+  'Download .ics': '.ics downloaden', 'New tasks from events go to': 'Nieuwe taken uit afspraken gaan naar', 'Turn every event of the next 14 days into a task by itself': 'Elke afspraak van de komende 14 dagen vanzelf een taak maken',
+  'Calendar (Proton) …': 'Agenda (Proton) …', 'Download tasks as .ics': 'Taken als .ics downloaden', 'Export everything (.json)': 'Alles exporteren (.json)', 'Import from .json…': 'Importeren uit .json…',
+  'Change history': 'Wijzigingsgeschiedenis', 'Keyboard shortcuts': 'Sneltoetsen', 'Add from your lists': 'Toevoegen uit je lijsten', '· click or press': '· klik of druk', 'on a task': 'op een taak',
+  'Undo': 'Ongedaan maken', 'Redo': 'Opnieuw', 'It leaves the bin. You can still undo this right after (Ctrl+Z).': 'Het gaat uit de prullenbak. Je kunt dit direct daarna nog ongedaan maken (Ctrl+Z).',
+  'Delete': 'Verwijderen', 'Today': 'Vandaag', 'Tomorrow': 'Morgen', 'Planned from now, in your order': 'Ingepland vanaf nu, in jouw volgorde', 'Estimate': 'Schatting',
+  'Checklist steps done': 'Stappen afgevinkt', 'Progress': 'Voortgang', 'Restore (U)': 'Terugzetten (U)', 'Delete for good (Delete)': 'Definitief verwijderen (Delete)',
+  'Add to My Day (T)': 'Aan Mijn dag toevoegen (T)', 'Later: one day on (P), a week with Shift+P': 'Later: een dag verder (P), een week met Shift+P', 'Move to the bin (Delete)': 'Naar de prullenbak (Delete)',
+  'Task name': 'Naam van de taak', 'Edit: name, colour, priority, place': 'Wijzigen: naam, kleur, prioriteit, plek', 'Edit this filter': 'Dit filter wijzigen', 'Add a list or section': 'Lijst of sectie toevoegen',
+  'A saved view across lists: by list, priority, date or words': 'Een opgeslagen weergave over lijsten heen: op lijst, prioriteit, datum of woorden',
+  'Search all lists (F)': 'Alle lijsten doorzoeken (F)', 'Search all lists': 'Alle lijsten doorzoeken', 'Sort the tasks': 'Taken sorteren', 'Previous week': 'Vorige week', 'Next week': 'Volgende week',
+  'Add a task on this day': 'Taak op deze dag toevoegen', 'Close the details (Esc)': 'Details sluiten (Esc)', 'Progress in percent': 'Voortgang in procent', 'Step': 'Stap',
+  'Remove this step': 'Deze stap verwijderen', '+ Add a step, press Enter': '+ Stap toevoegen, druk op Enter', 'Add a checklist step': 'Stap toevoegen',
+  'Measured from the task finished before it; fix it here': 'Gemeten vanaf de taak die ervoor klaar was; pas het hier aan', 'Details, links, steps…': 'Details, links, stappen…',
+  'Show': 'Tonen', 'Cancel': 'Annuleren', 'Any hue': 'Elke tint', 'Any colour': 'Elke kleur', 'Close': 'Sluiten', 'Upload a picture': 'Foto uploaden',
+  'The person leaves the list. Their files stay in data/profiles/ (renamed), so nothing is lost.': 'De persoon verdwijnt uit de lijst. De bestanden blijven in data/profiles/ (hernoemd), dus er gaat niets verloren.',
+  'Remove': 'Verwijderen', 'Keyboard and quick add': 'Toetsenbord en snel toevoegen', 'These tasks are deleted for good. You can still undo this right after (Ctrl+Z).': 'Deze taken worden definitief verwijderd. Je kunt dit direct daarna nog ongedaan maken (Ctrl+Z).',
+  'Calendar (Proton Calendar or any .ics link)': 'Agenda (Proton Calendar of een .ics-link)', 'Save': 'Opslaan', 'Already a task': 'Al een taak', 'Make it a task': 'Maak er een taak van',
+  'Add a task': 'Taak toevoegen', 'Add a task… #list today fri every week ~30m': 'Taak toevoegen… #lijst vandaag vr elke week ~30m', 'Press N anywhere to add a task': 'Druk overal op N om een taak toe te voegen',
+  'More: export, import, calendar, shortcuts': 'Meer: exporteren, importeren, agenda, sneltoetsen', 'Your profile: switch, add or edit': 'Je profiel: wisselen, toevoegen of wijzigen',
+  'Today in your calendar': 'Vandaag in je agenda', 'Tasks': 'Taken', 'Add to your day': 'Aan je dag toevoegen', 'Task details': 'Details van de taak',
+  'Your planner was changed somewhere else (another tab), so the latest version is shown.': 'Je planner is ergens anders gewijzigd (een ander tabblad), dus de nieuwste versie wordt getoond.',
+  'It has a due date, so it stays planned. Clear the due date in its details to unplan it.': 'Er staat een deadline op, dus hij blijft ingepland. Haal de deadline weg in de details om hem uit te plannen.',
+  'Due today, so it stays on My Day. Use Later (P) to move it.': 'Vandaag de deadline, dus hij blijft in Mijn dag. Gebruik Later (P) om hem te verplaatsen.',
+  'Enter a name.': 'Vul een naam in.', 'Keep at least one list.': 'Houd minstens één lijst.', 'Calendar unlinked.': 'Agenda ontkoppeld.', 'Subscribe link turned off.': 'Abonneerlink uitgezet.',
+  'Link copied.': 'Link gekopieerd.', 'Reading the calendar…': 'Agenda lezen…', 'Done': 'Klaar', 'Bin': 'Prullenbak', 'Overdue': 'Te laat', 'Someday': 'Ooit',
+  'Calendar file saved. Import it in Google Calendar (Settings → Import) or Proton Calendar (Import). Tasks with a due date show as all-day events.': 'Agendabestand opgeslagen. Importeer het in Google Agenda (Instellingen → Importeren) of Proton Calendar (Importeren). Taken met een deadline staan erin als hele-dag-afspraken.',
+  'switch or edit': 'wisselen of wijzigen', 'Sort:': 'Sorteren:',
+};
+const DAYS = { Monday: 'maandag', Tuesday: 'dinsdag', Wednesday: 'woensdag', Thursday: 'donderdag', Friday: 'vrijdag', Saturday: 'zaterdag', Sunday: 'zondag' };
+const MONTHS = { January: 'januari', February: 'februari', March: 'maart', April: 'april', May: 'mei', June: 'juni', July: 'juli', August: 'augustus', September: 'september', October: 'oktober', November: 'november', December: 'december' };
+const patterns = [
+  [/^(\d+) days? late$/, (_, n) => `${n} ${n === '1' ? 'dag' : 'dagen'} te laat`],
+  [/^(\d+) of (\d+) done(.*)$/, (_, a, b, r) => `${a} van ${b} klaar${r.replace('left, done around', 'over, klaar rond').replace(/(\d+)h/g, '$1u')}`],
+  [/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday) (\d+) (January|February|March|April|May|June|July|August|September|October|November|December)$/, (_, d, n, m) => `${DAYS[d]} ${n} ${MONTHS[m]}`],
+  [/^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)$/, (d) => DAYS[d]],
+];
+translatePage({ base: 'en', words, patterns, skip: ['.brand__game', 'h1', '.app-links', '.apps-menu', '.pl-task__title', '.pl-task__notes'] });
