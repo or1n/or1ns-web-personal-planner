@@ -13,7 +13,7 @@ import { userDataDir, startMirror, storageRoutes } from "../../shared/node/userd
 import { mkdir, writeFile, appendFile, readFile, rename } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { send, readJson, serveFile, guard } from "../../shared/node/http.mjs";
+import { send, readJson, serveFile, guard, isSharedAsset } from "../../shared/node/http.mjs";
 import { writeAtomic, readJsonFile } from "../../shared/node/files.mjs";
 import { lookup } from "node:dns/promises";
 import { randomBytes } from "node:crypto";
@@ -263,7 +263,7 @@ export const handler = async (req, res) => {
     if (url.pathname.startsWith("/api/")) return await api(req, res, url);
     if (url.pathname.startsWith("/shared/")) {
       const rel = decodeURIComponent(url.pathname.slice("/shared/".length));
-      if (!/^(design|js)\//.test(rel)) return send(res, 403, "Forbidden", "text/plain; charset=utf-8");
+      if (!isSharedAsset(rel)) return send(res, 403, "Forbidden", "text/plain; charset=utf-8");
       return await serveFile(res, SHARED, rel);
     }
     let rel = decodeURIComponent(url.pathname).replace(/^\/+/, "");
