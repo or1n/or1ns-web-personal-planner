@@ -6,8 +6,7 @@
 //                                       statistics and a later sync; one JSON object per line
 // It answers only on this PC and only to its own page (shared guard).
 //
-// Run:   node server.mjs      then open http://localhost:8780
-import { createServer } from "node:http";
+// Served by the Personal suite only: http://localhost:8780/planner/
 import { shield } from "../../shared/node/guard.mjs";
 import { userDataDir, startMirror, storageRoutes } from "../../shared/node/userdir.mjs";
 import { mkdir, writeFile, appendFile, readFile, rename } from "node:fs/promises";
@@ -27,7 +26,7 @@ const DATA = userDataDir({ suite: "PersonalSuite", app: "planner", legacy: LEGAC
 const STORE = { suite: "PersonalSuite", app: "planner", dir: DATA }; startMirror(STORE);
 const PROFILES = join(DATA, "profiles.json");
 const PDIR = join(DATA, "profiles");
-const PORT = Number(process.env.SUITE_PORT || process.env.PORT) || 8780;
+const PORT = Number(process.env.SUITE_PORT || process.env.PORT) || 8780;   // the Personal suite's port (one port per suite)
 const HEADER = "x-planner-app";
 const AVATAR_TYPES = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
 
@@ -278,7 +277,7 @@ export const handler = async (req, res) => {
 };
 
 // run on its own, or mounted by the personal suite server (one port for every personal app)
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) createServer(handler).listen(PORT, "127.0.0.1", () => {
-  console.log(`Planner: http://localhost:${PORT}`);
-  console.log(`Data folder: ${DATA}`);
-});
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  console.log("Planner runs inside the Personal suite: start personal/tray/Start Personal.cmd, then open http://localhost:8780/planner/");
+  process.exit(1);
+}
