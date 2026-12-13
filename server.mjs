@@ -257,7 +257,7 @@ export const handler = async (req, res) => {
   try {
     const blocked = guard(req, { port: PORT, header: HEADER });
     if (blocked) return send(res, 403, { error: blocked });
-    const url = new URL(req.url, `http://localhost:${PORT}`);
+    const url = new URL(req.url, "http://x");
     if (url.pathname.startsWith("/api/storage") && await storageRoutes(req, res, url.pathname, STORE, { send: (r, st, b) => send(r, st, b), readJson })) return;
     if (url.pathname.startsWith("/api/")) return await api(req, res, url);
     if (url.pathname.startsWith("/shared/")) {

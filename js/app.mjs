@@ -2,7 +2,8 @@
 // Every change goes through change(label, fn): one undo step, an instant redraw, then a quiet save
 // (the server checks it and writes the change history).
 import * as core from "./core.mjs";
-import { esc, initTheme } from "/shared/js/ui.mjs";
+import { initTheme } from "/shared/js/ui.mjs";
+import { html, svg, nothing, fresh } from "/shared/js/view.mjs";
 import { initTooltips } from "/shared/js/tooltip.mjs";
 import { toast, initFeedback } from "/shared/js/feedback.mjs";
 import { ask } from "/shared/js/dialog.mjs";
@@ -18,17 +19,17 @@ const state = { profiles: [], profile: null, tasks: [], lists: core.DEFAULT_LIST
 
 // ---------- icons (stroke, currentColor) ----------
 const P = {
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-  check: '<path d="m5 12 5 5L20 7"/>', trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
-  restore: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>', later: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
-  repeat: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
-  cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>', shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>',
-  frame: '<rect x="3" y="3" width="18" height="18"/><path d="M3 9h18M9 21V9"/>', brush: '<path d="M14 4l6 6-9 9H5v-6z"/><path d="M12 6l6 6"/>',
-  home: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/>', bag: '<path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
-  bolt: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>', bulb: '<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>',
-  done: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>', filter: '<path d="M3 5h18l-7 8v6l-4 2v-8z"/>', week: '<rect x="3" y="5" width="18" height="16"/><path d="M3 10h18M8 10v11M13 10v11M18 10v11"/>', pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>', x: '<path d="M6 6l12 12M18 6 6 18"/>', clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5h4"/>',
+  sun: svg`<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>`,
+  check: svg`<path d="m5 12 5 5L20 7"/>`, trash: svg`<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>`,
+  restore: svg`<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>`, later: svg`<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>`,
+  repeat: svg`<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>`,
+  cal: svg`<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/>`, shield: svg`<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/>`,
+  frame: svg`<rect x="3" y="3" width="18" height="18"/><path d="M3 9h18M9 21V9"/>`, brush: svg`<path d="M14 4l6 6-9 9H5v-6z"/><path d="M12 6l6 6"/>`,
+  home: svg`<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/>`, bag: svg`<path d="M5 8h14l-1 13H6z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>`,
+  bolt: svg`<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>`, bulb: svg`<path d="M9 18h6M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>`,
+  done: svg`<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>`, filter: svg`<path d="M3 5h18l-7 8v6l-4 2v-8z"/>`, week: svg`<rect x="3" y="5" width="18" height="16"/><path d="M3 10h18M8 10v11M13 10v11M18 10v11"/>`, pen: svg`<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>`, x: svg`<path d="M6 6l12 12M18 6 6 18"/>`, clock: svg`<circle cx="12" cy="12" r="9"/><path d="M12 7v5h4"/>`,
 };
-const icon = (n, cls = "") => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
+const icon = (n, cls = "") => html`<svg class=${cls} viewBox="0 0 24 24" aria-hidden="true">${P[n] || nothing}</svg>`;
 
 // ---------- server ----------
 async function api(path, body) {
@@ -195,34 +196,34 @@ function rowHtml(t, { compact = false } = {}) {
   const pri = PRI[t.priority || 0];
   const slot = !done && !compact && state.view === "day" && !state.q ? sched?.slots[t.id] : null;
   const chips = [
-    pri && !done ? `<span class="pl-chip pl-pri pl-pri--${pri.cls}" title="Priority: ${pri.txt} (! to change)">${"!".repeat(t.priority)}</span>` : "",
-    state.view !== t.list || compact || state.q ? `<span class="pl-chip pl-chip--list" title="${esc(core.listPath(t.list))}">${esc(l.short || l.name)}</span>` : "",
-    due.text && !done ? `<span class="pl-chip ${due.cls}" title="Due ${esc(fmtDay(t.due, { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}">${icon("cal")}${esc(due.text)}</span>` : "",
-    t.repeat ? `<span class="pl-chip" title="${esc(core.repeatText(t.repeat))}${t.log?.length ? ` · done ${t.log.length}×` : ""}">${icon("repeat")}${t.log?.length || ""}</span>` : "",
-    slot ? `<span class="pl-chip pl-chip--time" title="Planned from now, in your order">${esc(hm(slot.start))}–${esc(hm(slot.end))}</span>` : "",
+    pri && !done ? html`<span class="pl-chip pl-pri pl-pri--${pri.cls}" title="Priority: ${pri.txt} (! to change)">${"!".repeat(t.priority)}</span>` : "",
+    state.view !== t.list || compact || state.q ? html`<span class="pl-chip pl-chip--list" title="${core.listPath(t.list)}">${l.short || l.name}</span>` : "",
+    due.text && !done ? html`<span class="pl-chip ${due.cls}" title="Due ${fmtDay(t.due, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}">${icon("cal")}${due.text}</span>` : "",
+    t.repeat ? html`<span class="pl-chip" title="${core.repeatText(t.repeat)}${t.log?.length ? ` · done ${t.log.length}×` : ""}">${icon("repeat")}${t.log?.length || ""}</span>` : "",
+    slot ? html`<span class="pl-chip pl-chip--time" title="Planned from now, in your order">${hm(slot.start)}–${hm(slot.end)}</span>` : "",
     done && t.actual_min != null && t.estimate_min != null
-      ? `<span class="pl-chip ${t.actual_min > t.estimate_min ? "pl-chip--over" : "pl-chip--under"}" title="Planned ${esc(minText(t.estimate_min))}, took ${esc(minText(t.actual_min))}">${icon("clock")}${esc(minText(t.estimate_min))} → ${esc(minText(t.actual_min))}</span>`
-      : t.estimate_min ? `<span class="pl-chip" title="Estimate">${icon("clock")}${esc(minText(t.estimate_min))}</span>` : "",
-    t.steps?.length ? `<span class="pl-chip" title="Checklist steps done">☑ ${core.stepText(t)}</span>` : "",
-    t.progress > 0 && !done && !t.steps?.length ? `<span class="pl-chip pl-chip--pct" title="Progress">${t.progress}%</span>` : "",
-    t.notes ? `<span class="pl-chip" title="${esc(t.notes.slice(0, 200))}">≡</span>` : "",
-  ].join("");
+      ? html`<span class="pl-chip ${t.actual_min > t.estimate_min ? "pl-chip--over" : "pl-chip--under"}" title="Planned ${minText(t.estimate_min)}, took ${minText(t.actual_min)}">${icon("clock")}${minText(t.estimate_min)} → ${minText(t.actual_min)}</span>`
+      : t.estimate_min ? html`<span class="pl-chip" title="Estimate">${icon("clock")}${minText(t.estimate_min)}</span>` : "",
+    t.steps?.length ? html`<span class="pl-chip" title="Checklist steps done">☑ ${core.stepText(t)}</span>` : "",
+    t.progress > 0 && !done && !t.steps?.length ? html`<span class="pl-chip pl-chip--pct" title="Progress">${t.progress}%</span>` : "",
+    t.notes ? html`<span class="pl-chip" title="${t.notes.slice(0, 200)}">≡</span>` : "",
+  ].filter(Boolean);
   const acts = inTrash
-    ? `<button class="pl-act" data-a="restore" type="button" title="Restore (U)">${icon("restore")}</button><button class="pl-act pl-act--danger" data-a="purge" type="button" title="Delete for good (Delete)">${icon("x")}</button>`
+    ? html`<button class="pl-act" data-a="restore" type="button" title="Restore (U)">${icon("restore")}</button><button class="pl-act pl-act--danger" data-a="purge" type="button" title="Delete for good (Delete)">${icon("x")}</button>`
     : compact
-      ? `<button class="pl-act is-on" data-a="day" type="button" title="Add to My Day (T)">${icon("sun")}</button>`
-      : `${done ? "" : `<button class="pl-act${onDay ? " is-on" : ""}" data-a="day" type="button" title="${onDay ? "Remove from My Day" : "Add to My Day"} (T)">${icon("sun")}</button>
+      ? html`<button class="pl-act is-on" data-a="day" type="button" title="Add to My Day (T)">${icon("sun")}</button>`
+      : html`${done ? "" : html`<button class="pl-act${onDay ? " is-on" : ""}" data-a="day" type="button" title="${onDay ? "Remove from My Day" : "Add to My Day"} (T)">${icon("sun")}</button>
          <button class="pl-act" data-a="later" type="button" title="Later: one day on (P), a week with Shift+P">${icon("later")}</button>`}
          <button class="pl-act pl-act--danger" data-a="trash" type="button" title="Move to the bin (Delete)">${icon("trash")}</button>`;
   const title = state.editing === t.id
-    ? `<input class="pl-task__edit" data-edit value="${esc(t.title)}" maxlength="300" aria-label="Task name">`
-    : `<span class="pl-task__title">${esc(t.title)}</span>`;
-  return `<li class="pl-task list-hue${done ? " is-done" : ""}${state.sel === t.id && !compact ? " is-selected" : ""}" style="${core.colorStyle(t.list)}" data-key="${t.id}" role="option" aria-selected="${state.sel === t.id}" draggable="${!compact && !inTrash}">
-    <button class="pl-check" data-a="done" type="button" title="${done ? "Not done yet" : t.repeat ? "Done for this time (X)" : "Done (X)"}" aria-label="${done ? "Mark as not done" : "Mark as done"}" ${inTrash ? "disabled" : ""}>${icon("check")}</button>
+    ? html`<input class="pl-task__edit" data-edit value="${t.title}" maxlength="300" aria-label="Task name">`
+    : html`<span class="pl-task__title">${t.title}</span>`;
+  return html`<li class="pl-task list-hue${done ? " is-done" : ""}${state.sel === t.id && !compact ? " is-selected" : ""}" style="${core.colorStyle(t.list)}" data-key="${t.id}" role="option" aria-selected="${state.sel === t.id}" draggable="${!compact && !inTrash}">
+    <button class="pl-check" data-a="done" type="button" title="${done ? "Not done yet" : t.repeat ? "Done for this time (X)" : "Done (X)"}" aria-label="${done ? "Mark as not done" : "Mark as done"}" ?disabled=${inTrash}>${icon("check")}</button>
     <div class="pl-task__main">${title}</div>
     <div class="pl-meta">${chips}</div>
     <div class="pl-acts">${acts}</div>
-    ${t.progress > 0 && !done ? `<span class="pl-task__progress" style="width:${t.progress}%"></span>` : ""}
+    ${t.progress > 0 && !done ? html`<span class="pl-task__progress" style="width:${t.progress}%"></span>` : ""}
   </li>`;
 }
 
@@ -233,23 +234,19 @@ function renderNav() {
     const list = core.listById(v.id);
     const kids = list ? core.childrenOf(list.id).length : 0;
     const shut = state.collapsed.has(v.id);
-    const mark = list ? `<span class="pl-nav__dot list-hue" style="${core.colorStyle(list.id)}"></span>` : icon(v.icon, "pl-nav__icon");
+    const mark = list ? html`<span class="pl-nav__dot list-hue" style="${core.colorStyle(list.id)}"></span>` : icon(v.icon, "pl-nav__icon");
     const n = v.id === "done" ? "" : c[v.id] || "";
-    const late = v.id === "day" && c.overdue ? `<span class="pl-nav__late" title="${c.overdue} late">!</span>` : "";
+    const late = v.id === "day" && c.overdue ? html`<span class="pl-nav__late" title="${c.overdue} late">!</span>` : "";
     const key = keyOf(v.id);
-    const twisty = kids ? `<span class="pl-nav__twisty" data-twisty="${v.id}" role="button" tabindex="-1" aria-label="${shut ? "Open" : "Close"} ${esc(v.name)}" aria-expanded="${!shut}">${shut ? "▸" : "▾"}</span>` : "";
-    return `<div class="pl-nav__row" style="--depth:${depth}"${list ? ` data-list="${v.id}"` : ""}>
-      <button class="pl-nav__item${v.id === "day" ? " pl-nav__item--day" : ""}" type="button" data-view="${v.id}" ${state.view === v.id && !state.q ? 'aria-current="page"' : ""} title="${esc(list ? core.listPath(v.id) : v.name)}${key ? ` (${key})` : ""}${list ? " · right-click to edit" : ""}">${mark}<span>${esc(v.name)} ${late}</span><span class="pl-nav__count">${n}</span><span class="pl-nav__key">${key}</span></button>
-      ${twisty}${list ? `<button class="pl-nav__edit" type="button" data-edit-list="${v.id}" aria-label="Edit ${esc(v.name)}" title="Edit: name, colour, priority, place">${icon("pen")}</button>` : ""}${v.filter ? `<button class="pl-nav__edit" type="button" data-edit-filter="${v.filter.id}" aria-label="Edit ${esc(v.name)}" title="Edit this filter">${icon("pen")}</button>` : ""}</div>`;
+    const twisty = kids ? html`<span class="pl-nav__twisty" data-twisty="${v.id}" role="button" tabindex="-1" aria-label="${shut ? "Open" : "Close"} ${v.name}" aria-expanded="${!shut}">${shut ? "▸" : "▾"}</span>` : "";
+    return html`<div class="pl-nav__row" style="--depth:${depth}" data-list=${(list) ? v.id : nothing}>
+      <button class="pl-nav__item${v.id === "day" ? " pl-nav__item--day" : ""}" type="button" data-view="${v.id}"  aria-current=${(state.view === v.id && !state.q) ? "page" : nothing} title="${list ? core.listPath(v.id) : v.name}${key ? ` (${key})` : ""}${list ? " · right-click to edit" : ""}">${mark}<span>${v.name} ${late}</span><span class="pl-nav__count">${n}</span><span class="pl-nav__key">${key}</span></button>
+      ${twisty}${list ? html`<button class="pl-nav__edit" type="button" data-edit-list="${v.id}" aria-label="Edit ${v.name}" title="Edit: name, colour, priority, place">${icon("pen")}</button>` : ""}${v.filter ? html`<button class="pl-nav__edit" type="button" data-edit-filter="${v.filter.id}" aria-label="Edit ${v.name}" title="Edit this filter">${icon("pen")}</button>` : ""}</div>`;
   };
   const tree = [];
   const walk = (parent, depth) => { for (const l of core.childrenOf(parent)) { tree.push(item(l, depth)); if (!state.collapsed.has(l.id)) walk(l.id, depth + 1); } };
   walk(null, 0);
-  $("nav").innerHTML = item(viewOf("day")) + item(viewOf("week")) + '<div class="pl-nav__sep"></div>' + tree.join("")
-    + `<button class="pl-nav__add" type="button" data-new-list title="Add a list or section">+ New list</button>`
-    + '<div class="pl-nav__sep"></div><p class="pl-nav__label small muted">Filters</p>' + core.FILTERS.map((f) => item(viewOf(`f:${f.id}`))).join("")
-    + `<button class="pl-nav__add" type="button" data-new-filter title="A saved view across lists: by list, priority, date or words">+ New filter</button>`
-    + '<div class="pl-nav__sep"></div>' + item(viewOf("done")) + item(viewOf("trash"));
+  fresh([item(viewOf("day")), item(viewOf("week")), html`<div class="pl-nav__sep"></div>`, tree, html`<button class="pl-nav__add" type="button" data-new-list title="Add a list or section">+ New list</button>`, html`<div class="pl-nav__sep"></div><p class="pl-nav__label small muted">Filters</p>`, core.FILTERS.map((f) => item(viewOf(`f:${f.id}`))), html`<button class="pl-nav__add" type="button" data-new-filter title="A saved view across lists: by list, priority, date or words">+ New filter</button>`, html`<div class="pl-nav__sep"></div>`, item(viewOf("done")), item(viewOf("trash"))], $("nav"));
 }
 
 function renderHead(rows) {
@@ -266,15 +263,10 @@ function renderHead(rows) {
   $("view-sub").textContent = sub;
   const ids = list ? new Set(core.descendants(list.id)) : null;
   const doneCount = list ? state.tasks.filter((t) => ids.has(t.list) && t.done_at && !t.deleted_at).length : 0;
-  const search = `<label class="search-box pl-search"><input class="input" type="search" id="search" placeholder="Search all lists (F)" value="${esc(state.q)}" aria-label="Search all lists"></label>`;
-  const sort = !["trash", "done", "week"].includes(state.view) ? `<label class="pl-sort small muted">Sort <select class="select" data-tool="sort" aria-label="Sort the tasks">${Object.entries(core.SORTS).map(([k, txt]) => `<option value="${k}"${sortOf() === k ? " selected" : ""}>${txt}</option>`).join("")}</select></label>` : "";
+  const search = html`<label class="search-box pl-search"><input class="input" type="search" id="search" placeholder="Search all lists (F)" value="${state.q}" aria-label="Search all lists"></label>`;
+  const sort = !["trash", "done", "week"].includes(state.view) ? html`<label class="pl-sort small muted">Sort <select class="select" data-tool="sort" aria-label="Sort the tasks">${Object.entries(core.SORTS).map(([k, txt]) => html`<option value="${k}" ?selected=${sortOf() === k}>${txt}</option>`)}</select></label>` : "";
   const keepFocus = document.activeElement?.id === "search";
-  $("view-tools").innerHTML = search + sort
-    + (list && doneCount ? `<button class="chip${state.showDone ? " is-on" : ""}" type="button" data-tool="done" aria-pressed="${state.showDone}">Show done (${doneCount})</button>` : "")
-    + (list ? `<button class="btn btn--ghost btn--sm" type="button" data-edit-list="${list.id}">${icon("pen", "ico")}Edit list</button>` : "")
-    + (filter ? `<button class="btn btn--ghost btn--sm" type="button" data-edit-filter="${filter.id}">${icon("pen", "ico")}Edit filter</button>` : "")
-    + (week ? `<div class="pl-weeknav"><button class="btn btn--ghost btn--sm" type="button" data-tool="wprev" aria-label="Previous week">‹</button><button class="btn btn--ghost btn--sm" type="button" data-tool="wnow"${state.weekStart === core.weekStart(state.today) ? " disabled" : ""}>This week</button><button class="btn btn--ghost btn--sm" type="button" data-tool="wnext" aria-label="Next week">›</button></div>` : "")
-    + (state.view === "trash" && rows.length ? `<button class="btn btn--ghost btn--sm" type="button" data-tool="empty">Empty the bin</button>` : "");
+  fresh([search, sort, (list && doneCount ? html`<button class="chip${state.showDone ? " is-on" : ""}" type="button" data-tool="done" aria-pressed="${state.showDone}">Show done (${doneCount})</button>` : ""), (list ? html`<button class="btn btn--ghost btn--sm" type="button" data-edit-list="${list.id}">${icon("pen", "ico")}Edit list</button>` : ""), (filter ? html`<button class="btn btn--ghost btn--sm" type="button" data-edit-filter="${filter.id}">${icon("pen", "ico")}Edit filter</button>` : ""), (week ? html`<div class="pl-weeknav"><button class="btn btn--ghost btn--sm" type="button" data-tool="wprev" aria-label="Previous week">‹</button><button class="btn btn--ghost btn--sm" type="button" data-tool="wnow" ?disabled=${state.weekStart === core.weekStart(state.today)}>This week</button><button class="btn btn--ghost btn--sm" type="button" data-tool="wnext" aria-label="Next week">›</button></div>` : ""), (state.view === "trash" && rows.length ? html`<button class="btn btn--ghost btn--sm" type="button" data-tool="empty">Empty the bin</button>` : "")], $("view-tools"));
   if (keepFocus) { const s = $("search"); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
   const dp = $("dayprog");
   dp.hidden = state.view !== "day" || !!state.q;
@@ -296,20 +288,20 @@ function renderList() {
   renderDayEvents();
   if (week) { $("empty").hidden = true; $("suggest").hidden = true; renderWeek(); return; }
   if (state.sel && !rows.some((t) => t.id === state.sel)) state.sel = null;
-  $("list").innerHTML = rows.map((t) => rowHtml(t)).join("");
+  fresh(rows.map((t) => rowHtml(t)), $("list"));
   const empty = $("empty");
   empty.hidden = rows.length > 0;
   if (!rows.length) {
     const msg = { day: ["Your day is empty.", "Pick tasks below, or type one above and press Enter."], trash: ["The bin is empty.", "Deleted tasks wait here for 30 days."], done: ["Nothing finished yet.", "Tick a task off and it shows here."] }[state.view]
       || ["Nothing here yet.", `Press N and type, for example “${state.view === "shopping" ? "Coffee beans" : "Write plan"}”.`];
-    empty.innerHTML = `<strong>${esc(msg[0])}</strong><span>${esc(msg[1])}</span>`;
+    fresh(html`<strong>${msg[0]}</strong><span>${msg[1]}</span>`, empty);
   }
   const sug = $("suggest");
   sug.hidden = state.view !== "day";
   if (!sug.hidden) {
     const s = core.suggestions(state.tasks, state.today, 12);
     sug.hidden = !s.length;
-    $("suggest-list").innerHTML = s.map((t) => rowHtml(t, { compact: true })).join("");
+    fresh(s.map((t) => rowHtml(t, { compact: true })), $("suggest-list"));
   }
   const ed = $("list").querySelector("[data-edit]");
   if (ed) { ed.focus(); ed.select(); }
@@ -318,85 +310,85 @@ function renderList() {
 // the week: seven day columns, then the tasks without a date to drag in
 function cardHtml(t) {
   const pri = PRI[t.priority || 0], done = !!t.done_at;
-  const chips = [pri && !done ? `<span class="pl-chip pl-pri pl-pri--${pri.cls}">${"!".repeat(t.priority)}</span>` : "",
-    t.estimate_min && !done ? `<span class="pl-chip">${esc(minText(t.estimate_min))}</span>` : "",
-    t.steps?.length ? `<span class="pl-chip">☑ ${core.stepText(t)}</span>` : "", t.repeat ? `<span class="pl-chip">${icon("repeat")}</span>` : ""].join("");
-  return `<li class="pl-card list-hue${done ? " is-done" : ""}${state.sel === t.id && !t._round ? " is-selected" : ""}" style="${core.colorStyle(t.list)}" data-key="${t.id}"${t._round ? " data-round" : ""} draggable="${!done}" title="${esc(core.listPath(t.list))}">
-    <button class="pl-check" data-a="done" type="button" aria-label="${done ? "Done" : "Mark as done"}"${t._round ? " disabled" : ""}>${icon("check")}</button>
-    <span class="pl-card__title">${esc(t.title)}</span>${chips ? `<span class="pl-meta">${chips}</span>` : ""}</li>`;
+  const chips = [pri && !done ? html`<span class="pl-chip pl-pri pl-pri--${pri.cls}">${"!".repeat(t.priority)}</span>` : "",
+    t.estimate_min && !done ? html`<span class="pl-chip">${minText(t.estimate_min)}</span>` : "",
+    t.steps?.length ? html`<span class="pl-chip">☑ ${core.stepText(t)}</span>` : "", t.repeat ? html`<span class="pl-chip">${icon("repeat")}</span>` : ""].filter(Boolean);
+  return html`<li class="pl-card list-hue${done ? " is-done" : ""}${state.sel === t.id && !t._round ? " is-selected" : ""}" style="${core.colorStyle(t.list)}" data-key="${t.id}" ?data-round=${t._round} draggable="${!done}" title="${core.listPath(t.list)}">
+    <button class="pl-check" data-a="done" type="button" aria-label="${done ? "Done" : "Mark as done"}" ?disabled=${t._round}>${icon("check")}</button>
+    <span class="pl-card__title">${t.title}</span>${chips.length ? html`<span class="pl-meta">${chips}</span>` : ""}</li>`;
 }
 function renderWeek() {
   const days = core.weekPlan(state.tasks, state.weekStart, state.today);
   const free = core.unplanned(state.tasks).sort((a, b) => (b.priority || 0) - (a.priority || 0) || (core.listById(b.list)?.priority || 0) - (core.listById(a.list)?.priority || 0));
   if (state.sel && !state.tasks.some((t) => t.id === state.sel && !t.deleted_at)) state.sel = null;
   const have = importedUids();
-  $("week").innerHTML = `<div class="pl-week">${days.map((d) => {
+  fresh(html`<div class="pl-week">${days.map((d) => {
     const past = d.day < state.today, today = d.day === state.today, open = d.tasks.filter((t) => !t.done_at).length;
     const ev = eventsOn(d.day);
-    return `<section class="pl-day${today ? " is-today" : ""}${past ? " is-past" : ""}" data-day="${d.day}" aria-label="${esc(fmtDay(d.day, { weekday: "long", day: "numeric", month: "long" }))}">
-      <header class="pl-day__head"><strong>${esc(fmtDay(d.day, { weekday: "short" }))}</strong> <span>${esc(fmtDay(d.day, { day: "numeric", month: "short" }))}</span>
-        <span class="pl-day__sum small muted">${open ? `${open}${d.minutes ? ` · ${esc(minText(d.minutes))}` : ""}` : ""}</span></header>
-      ${ev.length ? `<ul class="pl-events">${ev.map((e) => eventHtml(e, have)).join("")}</ul>` : ""}
-      <ul class="pl-day__list">${d.tasks.map(cardHtml).join("")}</ul>
-      ${past ? "" : `<button class="pl-day__add" type="button" data-add-day="${d.day}" title="Add a task on this day">+</button>`}</section>`;
-  }).join("")}</div>
+    return html`<section class="pl-day${today ? " is-today" : ""}${past ? " is-past" : ""}" data-day="${d.day}" aria-label="${fmtDay(d.day, { weekday: "long", day: "numeric", month: "long" })}">
+      <header class="pl-day__head"><strong>${fmtDay(d.day, { weekday: "short" })}</strong> <span>${fmtDay(d.day, { day: "numeric", month: "short" })}</span>
+        <span class="pl-day__sum small muted">${open ? `${open}${d.minutes ? ` · ${(minText(d.minutes))}` : ""}` : ""}</span></header>
+      ${ev.length ? html`<ul class="pl-events">${ev.map((e) => eventHtml(e, have))}</ul>` : ""}
+      <ul class="pl-day__list">${d.tasks.map(cardHtml)}</ul>
+      ${past ? "" : html`<button class="pl-day__add" type="button" data-add-day="${d.day}" title="Add a task on this day">+</button>`}</section>`;
+  })}</div>
   <section class="pl-free" data-day="" aria-label="Not planned yet"><h3 class="small">Not planned yet <span class="muted">· ${free.length} without a date · drag onto a day, or back here to unplan</span></h3>
-    <ul class="pl-free__list">${free.slice(0, 60).map(cardHtml).join("")}</ul></section>`;
+    <ul class="pl-free__list">${free.slice(0, 60).map(cardHtml)}</ul></section>`, $("week"));
 }
 
 function renderDetail() {
   const d = $("detail"), t = byId(state.sel);
-  if (!t || t.deleted_at) { d.hidden = true; d.innerHTML = ""; return; }
+  if (!t || t.deleted_at) { d.hidden = true; fresh("", d); return; }
   const l = core.listById(t.list), onDay = core.isOnDay(t, state.today);
   d.hidden = false;
   d.setAttribute("style", core.colorStyle(t.list));
   d.classList.add("list-hue");
   const steps = t.steps || [];
-  const opt = (v, txt, cur) => `<option value="${v}"${v === cur ? " selected" : ""}>${esc(txt)}</option>`;
+  const opt = (v, txt, cur) => html`<option value="${v}" ?selected=${v === cur}>${txt}</option>`;
   const repeatOpts = [["", "Does not repeat"], ["day", "Every day"], ["weekdays", "Every weekday"], ["week", "Every week"], ["month", "Every month"]];
-  d.innerHTML = `
-    <div class="pl-detail__head"><span class="pl-chip pl-chip--list">${esc(l.name)}</span>
+  fresh(html`
+    <div class="pl-detail__head"><span class="pl-chip pl-chip--list">${l.name}</span>
       <button class="icon-btn" type="button" data-d="close" aria-label="Close the details (Esc)">${icon("x", "ico")}</button></div>
-    <textarea class="pl-detail__title" data-f="title" rows="2" maxlength="300" aria-label="Task name">${esc(t.title)}</textarea>
+    <textarea class="pl-detail__title" data-f="title" rows="2" maxlength="300" aria-label="Task name" .value=${t.title ?? ""}></textarea>
     <div class="pl-detail__acts">
       <button class="btn ${t.done_at ? "btn--ghost" : "btn--primary"} btn--sm" type="button" data-d="done">${icon("check", "ico")}${t.done_at ? "Not done" : t.repeat ? "Done this time" : "Done"}</button>
-      ${t.done_at ? "" : `<button class="btn btn--ghost btn--sm" type="button" data-d="day" aria-pressed="${onDay}">${icon("sun", "ico")}${onDay ? "On My Day" : "Add to My Day"}</button>
+      ${t.done_at ? "" : html`<button class="btn btn--ghost btn--sm" type="button" data-d="day" aria-pressed="${onDay}">${icon("sun", "ico")}${onDay ? "On My Day" : "Add to My Day"}</button>
       <button class="btn btn--ghost btn--sm" type="button" data-d="later">${icon("later", "ico")}Tomorrow</button>`}
     </div>
     <div class="field"><span class="field__label">Progress${steps.length ? " · from the checklist" : ""}</span>
-      <div class="pl-pct"><input type="range" min="0" max="100" step="5" value="${t.progress}" data-f="progress" aria-label="Progress in percent"${steps.length ? " disabled" : ""}><output>${t.progress}%</output></div>
-      ${steps.length ? "" : `<div class="pl-pct__steps">${[0, 25, 50, 75, 100].map((p) => `<button class="btn btn--ghost btn--sm" type="button" data-pct="${p}">${p}%</button>`).join("")}</div>`}</div>
+      <div class="pl-pct"><input type="range" min="0" max="100" step="5" value="${t.progress}" data-f="progress" aria-label="Progress in percent" ?disabled=${steps.length}><output>${t.progress}%</output></div>
+      ${steps.length ? "" : html`<div class="pl-pct__steps">${[0, 25, 50, 75, 100].map((p) => html`<button class="btn btn--ghost btn--sm" type="button" data-pct="${p}">${p}%</button>`)}</div>`}</div>
     <div class="field"><span class="field__label">Checklist${steps.length ? ` · ${core.stepText(t)}` : ""}</span>
-      <ul class="pl-steps">${steps.map((s) => `<li class="pl-step${s.done ? " is-done" : ""}" data-step="${s.id}">
-        <input type="checkbox" data-step-toggle${s.done ? " checked" : ""} aria-label="Done: ${esc(s.text)}">
-        <textarea class="pl-step__text" data-step-text rows="1" maxlength="200" aria-label="Step">${esc(s.text)}</textarea>
-        <button class="pl-act pl-act--danger" type="button" data-step-del title="Remove this step">${icon("x")}</button></li>`).join("")}</ul>
+      <ul class="pl-steps">${steps.map((s) => html`<li class="pl-step${s.done ? " is-done" : ""}" data-step="${s.id}">
+        <input type="checkbox" data-step-toggle ?checked=${s.done} aria-label="Done: ${s.text}">
+        <textarea class="pl-step__text" data-step-text rows="1" maxlength="200" aria-label="Step" .value=${s.text ?? ""}></textarea>
+        <button class="pl-act pl-act--danger" type="button" data-step-del title="Remove this step">${icon("x")}</button></li>`)}</ul>
       <input class="input" data-step-new maxlength="200" placeholder="+ Add a step, press Enter" aria-label="Add a checklist step"></div>
     <div class="pl-detail__row">
-      <label class="field"><span class="field__label">List</span><select class="select" data-f="list">${core.listTree().map(({ list: x, depth }) => opt(x.id, "  ".repeat(depth) + x.name, t.list)).join("")}</select></label>
-      <label class="field"><span class="field__label">Priority</span><select class="select" data-f="priority">${core.PRIORITY.map((x, i) => opt(String(i), x, String(t.priority || 0))).join("")}</select></label>
+      <label class="field"><span class="field__label">List</span><select class="select" data-f="list">${core.listTree().map(({ list: x, depth }) => opt(x.id, "  ".repeat(depth) + x.name, t.list))}</select></label>
+      <label class="field"><span class="field__label">Priority</span><select class="select" data-f="priority">${core.PRIORITY.map((x, i) => opt(String(i), x, String(t.priority || 0)))}</select></label>
     </div>
     <div class="pl-detail__row">
       <label class="field"><span class="field__label">Due</span><input class="input" type="date" data-f="due" value="${t.due || ""}"></label>
     </div>
     <div class="pl-detail__row">
-      <label class="field"><span class="field__label">Repeat</span><select class="select" data-f="repeat">${repeatOpts.map(([v, x]) => opt(v, x, t.repeat?.every || "")).join("")}</select></label>
+      <label class="field"><span class="field__label">Repeat</span><select class="select" data-f="repeat">${repeatOpts.map(([v, x]) => opt(v, x, t.repeat?.every || ""))}</select></label>
       <label class="field"><span class="field__label">Estimate (min)</span><input class="input" type="number" min="0" max="10080" step="5" data-f="estimate_min" value="${t.estimate_min ?? ""}" placeholder="—"></label>
-      ${t.done_at ? `<label class="field"><span class="field__label">Took (min)</span><input class="input" type="number" min="0" max="10080" step="5" data-f="actual_min" value="${t.actual_min ?? ""}" placeholder="—" title="Measured from the task finished before it; fix it here"></label>` : ""}
+      ${t.done_at ? html`<label class="field"><span class="field__label">Took (min)</span><input class="input" type="number" min="0" max="10080" step="5" data-f="actual_min" value="${t.actual_min ?? ""}" placeholder="—" title="Measured from the task finished before it; fix it here"></label>` : ""}
     </div>
-    <label class="field"><span class="field__label">Notes</span><textarea class="input" data-f="notes" maxlength="5000" placeholder="Details, links, steps…">${esc(t.notes)}</textarea></label>
-    ${t.log?.length ? `<div class="field"><span class="field__label">Done ${t.log.length}× (newest first)</span><ul class="pl-detail__log small">${t.log.slice(-12).reverse().map((x) => `<li>${esc(fmtDay(x.done, { weekday: "short", day: "numeric", month: "short" }))}</li>`).join("")}</ul></div>` : ""}
-    <p class="small muted">Added ${esc(new Date(t.created).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }))} · changed ${esc(new Date(t.updated).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }))}</p>
-    <button class="btn btn--ghost btn--sm pl-act--danger" type="button" data-d="trash">${icon("trash", "ico")}Move to the bin</button>`;
+    <label class="field"><span class="field__label">Notes</span><textarea class="input" data-f="notes" maxlength="5000" placeholder="Details, links, steps…" .value=${t.notes ?? ""}></textarea></label>
+    ${t.log?.length ? html`<div class="field"><span class="field__label">Done ${t.log.length}× (newest first)</span><ul class="pl-detail__log small">${t.log.slice(-12).reverse().map((x) => html`<li>${fmtDay(x.done, { weekday: "short", day: "numeric", month: "short" })}</li>`)}</ul></div>` : ""}
+    <p class="small muted">Added ${new Date(t.created).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} · changed ${new Date(t.updated).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</p>
+    <button class="btn btn--ghost btn--sm pl-act--danger" type="button" data-d="trash">${icon("trash", "ico")}Move to the bin</button>`, d);
 }
 
 function renderProfile() {
   const p = state.profiles.find((x) => x.id === state.profile);
   $("profile-name").textContent = p?.name || "Profile";
   $("profile-sub").textContent = `${state.profiles.length > 1 ? `${state.profiles.length} people · ` : ""}switch or edit`;
-  $("profile-avatar").innerHTML = avatarHtml(p);
+  fresh(avatarHtml(p), $("profile-avatar"));
 }
-const avatarHtml = (p) => (p?.avatar ? `<img class="avatar__img" src="/api/avatar/${esc(p.id)}/${esc(p.avatar)}" alt="">` : `<span class="avatar__letter">${esc((p?.name || "?")[0].toUpperCase())}</span>`);
+const avatarHtml = (p) => (p?.avatar ? html`<img class="avatar__img" src="/api/avatar/${p.id}/${p.avatar}" alt="">` : html`<span class="avatar__letter">${(p?.name || "?")[0].toUpperCase()}</span>`);
 
 function render() { renderNav(); renderList(); renderDetail(); }
 
@@ -466,21 +458,21 @@ async function listDialog(id = null, parent = null) {
   const cur = l?.parent ?? parent;
   const hue = l?.hue ?? HUES[core.LISTS.length % HUES.length];
   const repeatOpts = [["", "No"], ["day", "Every day"], ["weekdays", "Every weekday"], ["week", "Every week"], ["month", "Every month"]];
-  const opt = (v, txt, sel) => `<option value="${esc(v)}"${v === sel ? " selected" : ""}>${esc(txt)}</option>`;
+  const opt = (v, txt, sel) => html`<option value="${v}" ?selected=${v === sel}>${txt}</option>`;
   const done = ask({
     title: l ? `Edit ${l.name}` : "New list", ok: l ? "Save" : "Create", cancel: "Cancel",
-    html: `<div class="stack pl-listedit">
-      <label class="field"><span class="field__label">Name</span><input class="input" name="name" maxlength="40" value="${esc(l?.name || "")}" placeholder="e.g. BC Helmbloem" required></label>
-      <label class="field"><span class="field__label">Inside</span><select class="select" name="parent"><option value="">— top level —</option>${parents.map(({ list: x, depth }) => opt(x.id, "  ".repeat(depth) + x.name, cur)).join("")}</select></label>
-      <p class="small muted" data-shade${cur ? "" : " hidden"}>Colour: a shade of its top list's colour, set there, so a whole section stays one colour family.</p>
-      <div class="field" data-colour${cur ? " hidden" : ""}><span class="field__label">Colour (lists inside get shades of it)</span><div class="pl-swatches" role="radiogroup">${HUES.map((h) => `<label class="pl-swatch list-hue" style="--h:${h}" title="Hue ${h}"><input type="radio" name="hue" value="${h}"${h === hue ? " checked" : ""} aria-label="Colour ${h}"></label>`).join("")}
+    html: html`<div class="stack pl-listedit">
+      <label class="field"><span class="field__label">Name</span><input class="input" name="name" maxlength="40" value="${l?.name || ""}" placeholder="e.g. BC Helmbloem" required></label>
+      <label class="field"><span class="field__label">Inside</span><select class="select" name="parent"><option value="">— top level —</option>${parents.map(({ list: x, depth }) => opt(x.id, "  ".repeat(depth) + x.name, cur))}</select></label>
+      <p class="small muted" data-shade ?hidden=${!(cur)}>Colour: a shade of its top list's colour, set there, so a whole section stays one colour family.</p>
+      <div class="field" data-colour ?hidden=${cur}><span class="field__label">Colour (lists inside get shades of it)</span><div class="pl-swatches" role="radiogroup">${HUES.map((h) => html`<label class="pl-swatch list-hue" style="--h:${h}" title="Hue ${h}"><input type="radio" name="hue" value="${h}" ?checked=${h === hue} aria-label="Colour ${h}"></label>`)}
         <label class="pl-swatch pl-swatch--any list-hue" title="Any hue"><input type="range" name="huefine" min="0" max="359" value="${hue}" aria-label="Any colour"></label></div></div>
       <div class="pl-detail__row">
-        <label class="field"><span class="field__label">Priority</span><select class="select" name="priority">${core.PRIORITY.map((x, i) => opt(String(i), x, String(l?.priority || 0))).join("")}</select></label>
-        <label class="field"><span class="field__label">New tasks repeat</span><select class="select" name="repeat">${repeatOpts.map(([v, x]) => opt(v, x, l?.repeat?.every || "")).join("")}</select></label>
+        <label class="field"><span class="field__label">Priority</span><select class="select" name="priority">${core.PRIORITY.map((x, i) => opt(String(i), x, String(l?.priority || 0)))}</select></label>
+        <label class="field"><span class="field__label">New tasks repeat</span><select class="select" name="repeat">${repeatOpts.map(([v, x]) => opt(v, x, l?.repeat?.every || ""))}</select></label>
       </div>
       <p class="small muted">Lists can hold lists, as deep as you like. A list shows its own tasks and those of every list inside it. Higher priority lists are suggested first on My Day.</p>
-      ${l ? `<div class="row"><button type="button" class="btn btn--ghost btn--sm" data-move="-1">↑ Move up</button><button type="button" class="btn btn--ghost btn--sm" data-move="1">↓ Move down</button><button type="button" class="btn btn--ghost btn--sm" data-sub>+ List inside</button>
+      ${l ? html`<div class="row"><button type="button" class="btn btn--ghost btn--sm" data-move="-1">↑ Move up</button><button type="button" class="btn btn--ghost btn--sm" data-move="1">↓ Move down</button><button type="button" class="btn btn--ghost btn--sm" data-sub>+ List inside</button>
         <span class="spacer"></span><button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-del>Delete list</button></div>` : ""}
     </div>`,
   });
@@ -547,19 +539,19 @@ async function deleteList(id) {
 // ---------- saved filters ----------
 async function filterDialog(id = null) {
   const f = id ? core.filterById(id) : { name: "", lists: [], minPriority: 0, when: "any", q: "" };
-  const opt = (v, txt, sel) => `<option value="${esc(v)}"${v === sel ? " selected" : ""}>${esc(txt)}</option>`;
+  const opt = (v, txt, sel) => html`<option value="${v}" ?selected=${v === sel}>${txt}</option>`;
   const done = ask({
     title: id ? `Edit ${f.name}` : "New filter", ok: id ? "Save" : "Create", cancel: "Cancel",
-    html: `<div class="stack pl-listedit">
-      <label class="field"><span class="field__label">Name</span><input class="input" name="name" maxlength="40" value="${esc(f.name)}" placeholder="e.g. BC this week" required></label>
+    html: html`<div class="stack pl-listedit">
+      <label class="field"><span class="field__label">Name</span><input class="input" name="name" maxlength="40" value="${f.name}" placeholder="e.g. BC this week" required></label>
       <div class="field"><span class="field__label">Lists (each with the lists inside; none ticked = every list)</span>
-        <div class="pl-checks">${core.listTree().map(({ list: l, depth }) => `<label class="pl-checkrow list-hue" style="${core.colorStyle(l.id)};--depth:${depth}"><input type="checkbox" name="lists" value="${l.id}"${f.lists.includes(l.id) ? " checked" : ""}><span class="pl-nav__dot"></span>${esc(l.name)}</label>`).join("")}</div></div>
+        <div class="pl-checks">${core.listTree().map(({ list: l, depth }) => html`<label class="pl-checkrow list-hue" style="${core.colorStyle(l.id)};--depth:${depth}"><input type="checkbox" name="lists" value="${l.id}" ?checked=${f.lists.includes(l.id)}><span class="pl-nav__dot"></span>${l.name}</label>`)}</div></div>
       <div class="pl-detail__row">
-        <label class="field"><span class="field__label">Priority at least</span><select class="select" name="minPriority">${core.PRIORITY.map((x, i) => opt(String(i), i ? x : "Any", String(f.minPriority))).join("")}</select></label>
-        <label class="field"><span class="field__label">When</span><select class="select" name="when">${Object.entries(core.WHEN).map(([k, x]) => opt(k, x, f.when)).join("")}</select></label>
+        <label class="field"><span class="field__label">Priority at least</span><select class="select" name="minPriority">${core.PRIORITY.map((x, i) => opt(String(i), i ? x : "Any", String(f.minPriority)))}</select></label>
+        <label class="field"><span class="field__label">When</span><select class="select" name="when">${Object.entries(core.WHEN).map(([k, x]) => opt(k, x, f.when))}</select></label>
       </div>
-      <label class="field"><span class="field__label">Words (optional)</span><input class="input" name="q" maxlength="100" value="${esc(f.q)}" placeholder="e.g. vergadering"></label>
-      ${id ? '<div class="row"><span class="spacer"></span><button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-del>Delete filter</button></div>' : ""}
+      <label class="field"><span class="field__label">Words (optional)</span><input class="input" name="q" maxlength="100" value="${f.q}" placeholder="e.g. vergadering"></label>
+      ${id ? html`<div class="row"><span class="spacer"></span><button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-del>Delete filter</button></div>` : ""}
     </div>`,
   });
   const d = document.querySelector("dialog.ask");
@@ -598,16 +590,16 @@ async function profileDialog({ create = false } = {}) {
   const others = state.profiles.filter((x) => x.id !== p?.id);
   const done = ask({
     title: create ? "New person" : "Your profile", ok: create ? "Create" : "Save", cancel: "Close",
-    html: `<div class="stack">
-      ${others.length || !create ? `<div><p class="small muted">Switch to</p><div class="profile-list">${others.map((x) => `<button type="button" class="profile-chip" data-switch="${esc(x.id)}"><span class="avatar">${avatarHtml(x)}</span>${esc(x.name)}</button>`).join("")}
-        ${create ? "" : '<button type="button" class="profile-chip profile-chip--new" data-new>+ New person</button>'}</div></div>` : ""}
+    html: html`<div class="stack">
+      ${others.length || !create ? html`<div><p class="small muted">Switch to</p><div class="profile-list">${others.map((x) => html`<button type="button" class="profile-chip" data-switch="${x.id}"><span class="avatar">${avatarHtml(x)}</span>${x.name}</button>`)}
+        ${create ? "" : html`<button type="button" class="profile-chip profile-chip--new" data-new>+ New person</button>`}</div></div>` : ""}
       <div class="profile-edit">
-        <label class="avatar avatar--big" title="Upload a picture">${p ? avatarHtml(p) : "<span class='avatar__letter'>+</span>"}
+        <label class="avatar avatar--big" title="Upload a picture">${p ? avatarHtml(p) : html`<span class="avatar__letter">+</span>`}
           <input type="file" name="avatar" accept="image/png,image/jpeg,image/webp,image/gif" hidden></label>
-        <label class="field"><span class="field__label">Name</span><input class="input" name="name" value="${esc(p?.name || "")}" maxlength="24" placeholder="e.g. Orin" required></label>
+        <label class="field"><span class="field__label">Name</span><input class="input" name="name" value="${p?.name || ""}" maxlength="24" placeholder="e.g. Orin" required></label>
       </div>
       <p class="small muted">Every person has their own lists, day and bin. Click the circle for a picture (up to 1.5 MB); empty edges are cut off.</p>
-      ${p && state.profiles.length > 1 ? '<button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-delete>Remove this person</button>' : ""}
+      ${p && state.profiles.length > 1 ? html`<button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-delete>Remove this person</button>` : ""}
     </div>`,
   });
   const d = document.querySelector("dialog.ask");
@@ -619,7 +611,7 @@ async function profileDialog({ create = false } = {}) {
     try { picked = await trimImage(e.target.files[0], { pad: 2, max: 256, square: true }); } catch (err) { toast(err.message, { tone: "bad" }); return; }
     const label = e.target.closest("label");
     label.querySelector(".avatar__img, .avatar__letter")?.remove();
-    label.insertAdjacentHTML("afterbegin", `<img class="avatar__img" src="${picked}" alt="">`);
+    { const im = document.createElement("img"); im.className = "avatar__img"; im.src = picked; im.alt = ""; label.prepend(im); }
   }, { signal: ac.signal });
   d.addEventListener("click", (e) => {
     const sw = e.target.closest("[data-switch]");
@@ -664,8 +656,8 @@ function download(name, text, type) {
 }
 const KEYS = [["N or /", "Add a task"], ["0 – 9", "My Day, then each list"], ["W", "The week: drag tasks onto days"], ["↑ ↓ or J K", "Select a task"], ["Enter", "Open its details"], ["F2", "Rename in the list"], ["X or Space", "Done / not done"], ["T", "Add to or remove from My Day"], ["P · Shift+P", "Later: tomorrow · next week"], ["[ ]", "Progress −10% · +10%"], ["R", "Repeat: none, day, weekday, week, month"], ["!", "Priority: none, low, medium, high"], ["F", "Search all lists"], ["Alt+↑ ↓", "Move up or down"], ["Delete", "Move to the bin (in the bin: delete for good)"], ["U", "Restore from the bin"], ["Ctrl+Z · Ctrl+Y", "Undo · redo"], ["Esc", "Close the details"], ["?", "This list"]];
 const QUICK = [["#vault", "list, by the start of its name (#mil, #pv, #eng, #bc, #mono, #shop…)"], ["!1 · !2 · !3", "priority high · medium · low"], ["today · tomorrow · fri · 2026-12-24", "due date (today also puts it on My Day)"], ["every day · weekdays · weekly · monthly · every 2 weeks", "repeat"], ["~30m · ~1h30m", "estimate"]];
-const showKeys = () => ask({ title: "Keyboard and quick add", ok: "Close", cancel: "", wide: true, html: `<dl class="pl-keys">${KEYS.map(([k, v]) => `<dt><kbd class="kbd">${esc(k)}</kbd></dt><dd>${esc(v)}</dd>`).join("")}</dl>
-  <h3 class="small" style="margin-top:1rem">Quick add understands</h3><dl class="pl-keys">${QUICK.map(([k, v]) => `<dt><code>${esc(k)}</code></dt><dd>${esc(v)}</dd>`).join("")}</dl>` });
+const showKeys = () => ask({ title: "Keyboard and quick add", ok: "Close", cancel: "", wide: true, html: html`<dl class="pl-keys">${KEYS.map(([k, v]) => html`<dt><kbd class="kbd">${k}</kbd></dt><dd>${v}</dd>`)}</dl>
+  <h3 class="small" style="margin-top:1rem">Quick add understands</h3><dl class="pl-keys">${QUICK.map(([k, v]) => html`<dt><code>${k}</code></dt><dd>${v}</dd>`)}</dl>` });
 async function menuAction(act) {
   $("more-menu").hidden = true;
   $("menu-btn").setAttribute("aria-expanded", "false");
@@ -687,8 +679,8 @@ async function menuAction(act) {
     const { events } = await api(`/api/events?profile=${encodeURIComponent(state.profile)}&limit=300`);
     const opName = { create: "Added", update: "Changed", purge: "Deleted" };
     return ask({ title: "Change history", ok: "Close", cancel: "", wide: true, html: events.length
-      ? `<p class="small muted">Every change is kept in data/profiles/${esc(state.profile)}/events.jsonl.</p><ul class="pl-history">${events.map((e) => `<li><span class="muted">${esc(new Date(e.at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" }))}</span><span>${esc(opName[e.op] || e.op)}</span><span>${esc(e.title)}${e.fields ? ` <span class="muted">· ${esc(Object.keys(e.fields).join(", "))}</span>` : ""}</span></li>`).join("")}</ul>`
-      : "<p>No changes yet.</p>" });
+      ? html`<p class="small muted">Every change is kept in data/profiles/${state.profile}/events.jsonl.</p><ul class="pl-history">${events.map((e) => html`<li><span class="muted">${new Date(e.at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</span><span>${opName[e.op] || e.op}</span><span>${e.title}${e.fields ? html` <span class="muted">· ${Object.keys(e.fields).join(", ")}</span>` : ""}</span></li>`)}</ul>`
+      : html`<p>No changes yet.</p>` });
   }
 }
 async function importFile(file) {
@@ -891,26 +883,26 @@ const saveSettings = async (patch) => { Object.assign(settings, await api("/api/
 
 async function calendarDialog() {
   const c = settings.calendar;
-  const opt = (v, txt, sel) => `<option value="${esc(v)}"${v === sel ? " selected" : ""}>${esc(txt)}</option>`;
-  const feedAbs = settings.feed ? `${location.origin}${settings.feed}` : "";
+  const opt = (v, txt, sel) => html`<option value="${v}" ?selected=${v === sel}>${txt}</option>`;
+  const feedAbs = settings.feed ? html`${location.origin}${settings.feed}` : "";
   const done = ask({
     title: "Calendar (Proton Calendar or any .ics link)", ok: "Save", cancel: "Close", wide: true,
-    html: `<div class="stack pl-listedit">
+    html: html`<div class="stack pl-listedit">
       <h3 class="small">1 · Proton → Planner (read, show, turn into tasks)</h3>
       <p class="small">Proton Calendar has no API and no CalDAV, so apps cannot log in to it. Proton can share a calendar as a private, read-only link; Planner reads that link. In Proton Calendar on the web:
         <strong>Settings → Calendars → (your calendar) → Share → Share with anyone → Create link → Full view → Copy link</strong>.</p>
-      <label class="field"><span class="field__label">Calendar link ${c.linked ? `(linked: ${esc(c.host)})` : ""}</span><input class="input" name="url" type="password" autocomplete="off" spellcheck="false" placeholder="${c.linked ? "Leave empty to keep the linked calendar" : "https://calendar.proton.me/api/calendar/v1/url/…"}"></label>
+      <label class="field"><span class="field__label">Calendar link ${c.linked ? `(linked: ${(c.host)})` : ""}</span><input class="input" name="url" type="password" autocomplete="off" spellcheck="false" placeholder="${c.linked ? "Leave empty to keep the linked calendar" : "https://calendar.proton.me/api/calendar/v1/url/…"}"></label>
       <div class="pl-detail__row">
-        <label class="field"><span class="field__label">New tasks from events go to</span><select class="select" name="list">${core.listTree().map(({ list: l, depth }) => opt(l.id, "  ".repeat(depth) + l.name, c.list)).join("")}</select></label>
-        <label class="check pl-check-row"><input type="checkbox" name="auto"${c.autoImport ? " checked" : ""}> Turn every event of the next 14 days into a task by itself</label>
+        <label class="field"><span class="field__label">New tasks from events go to</span><select class="select" name="list">${core.listTree().map(({ list: l, depth }) => opt(l.id, "  ".repeat(depth) + l.name, c.list))}</select></label>
+        <label class="check pl-check-row"><input type="checkbox" name="auto" ?checked=${c.autoImport}> Turn every event of the next 14 days into a task by itself</label>
       </div>
       <p class="small muted">Events show in My Day and the Week (with + to make a task). Tasks made from events follow later changes of time and title. The link is a secret: it is stored encrypted on this server. Proton updates what it shares within minutes; Planner re-reads it every 10 minutes and on “Refresh”.</p>
-      ${c.linked ? '<div class="row"><button type="button" class="btn btn--ghost btn--sm" data-refresh>Refresh now</button><span class="spacer"></span><button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-unlink>Unlink calendar</button></div>' : ""}
+      ${c.linked ? html`<div class="row"><button type="button" class="btn btn--ghost btn--sm" data-refresh>Refresh now</button><span class="spacer"></span><button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-unlink>Unlink calendar</button></div>` : ""}
       <h3 class="small">2 · Planner → Proton (your tasks in your calendar)</h3>
       <p class="small">Proton can subscribe to a calendar link: <strong>Proton Calendar → + Add calendar → Add calendar from URL</strong>. It shows your open tasks with a due date as all-day events and refreshes them every few hours (Proton's schedule). Proton must be able to reach the link, so this works once Planner runs on a public address (see README → Publishing). Until then: download the .ics and import it in Proton (Settings → Import).</p>
-      ${feedAbs ? `<label class="field"><span class="field__label">Your secret subscribe link</span><input class="input" readonly value="${esc(feedAbs)}" data-feed></label>` : ""}
+      ${feedAbs ? html`<label class="field"><span class="field__label">Your secret subscribe link</span><input class="input" readonly value="${feedAbs}" data-feed></label>` : ""}
       <div class="row"><button type="button" class="btn btn--ghost btn--sm" data-feed-new>${feedAbs ? "Make a new link (the old one stops)" : "Make a subscribe link"}</button>
-        ${feedAbs ? '<button type="button" class="btn btn--ghost btn--sm" data-copy>Copy</button><button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-feed-off>Turn off</button>' : ""}
+        ${feedAbs ? html`<button type="button" class="btn btn--ghost btn--sm" data-copy>Copy</button><button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-feed-off>Turn off</button>` : ""}
         <span class="spacer"></span><button type="button" class="btn btn--ghost btn--sm" data-ics>Download .ics</button></div>
     </div>`,
   });
@@ -961,9 +953,9 @@ const importedUids = () => new Set(state.tasks.filter((t) => t.ext && !t.deleted
 function eventHtml(e, have) {
   const when = e.time ? `${e.time}${e.endTime ? `–${e.endTime}` : ""}` : "All day";
   const done = have.has(e.uid);
-  return `<li class="pl-ev" title="${esc([e.title, when, e.location, e.notes].filter(Boolean).join("\n"))}">
-    <span class="pl-ev__time">${esc(when)}</span><span class="pl-ev__title">${esc(e.title)}</span>
-    ${done ? '<span class="pl-ev__done" title="Already a task">✓</span>' : `<button class="pl-act" type="button" data-ev-import="${esc(e.uid)}" title="Make it a task">+</button>`}</li>`;
+  return html`<li class="pl-ev" title="${[e.title, when, e.location, e.notes].filter(Boolean).join("\n")}">
+    <span class="pl-ev__time">${when}</span><span class="pl-ev__title">${e.title}</span>
+    ${done ? html`<span class="pl-ev__done" title="Already a task">✓</span>` : html`<button class="pl-act" type="button" data-ev-import="${e.uid}" title="Make it a task">+</button>`}</li>`;
 }
 function importEvent(uid) {
   const e = state.events.find((x) => x.uid === uid);
@@ -976,7 +968,7 @@ function importEvent(uid) {
 function renderDayEvents() {
   const box = $("dayevents"), ev = state.view === "day" && !state.q ? eventsOn(state.today) : [];
   box.hidden = !ev.length;
-  if (ev.length) { const have = importedUids(); box.innerHTML = ev.map((e) => eventHtml(e, have)).join(""); }
+  if (ev.length) { const have = importedUids(); fresh(ev.map((e) => eventHtml(e, have)), box); }
 }
 
 function bindExtras() {
