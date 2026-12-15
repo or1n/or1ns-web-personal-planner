@@ -11,6 +11,7 @@ import { createHistory } from "/shared/js/history.mjs";
 import { initReorder } from "/shared/js/drag.mjs";
 import { trimImage } from "/shared/js/image.mjs";
 
+/** @param {string} id @returns {any} */
 const $ = (id) => document.getElementById(id);
 const ROW = "application/x-row-key"; // the shared drag.mjs row type: dragging a task onto a list in the side bar moves it
 const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(`planner.${k}`)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(`planner.${k}`, JSON.stringify(v)); } catch {} } };
@@ -45,7 +46,7 @@ function save(label) {
   saveLabel = label;
   pending = true;
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(flush, 250);
+  saveTimer = /** @type {any} */ (setTimeout)(flush, 250);
 }
 function flush() {
   clearTimeout(saveTimer);
@@ -479,23 +480,23 @@ async function listDialog(id = null, parent = null) {
   const d = document.querySelector("dialog.ask");
   const ac = new AbortController();
   done.finally(() => ac.abort());
-  const paint = (h) => d.querySelector(".pl-swatch--any").style.setProperty("--h", h);
+  const paint = (h) => /** @type {any} */ (d).querySelector(".pl-swatch--any").style.setProperty("--h", h);
   paint(hue);
   d.addEventListener("input", (e) => {
-    if (e.target.name === "huefine") { d.querySelectorAll("[name=hue]").forEach((r) => (r.checked = false)); paint(e.target.value); }
-    if (e.target.name === "hue") { d.querySelector("[name=huefine]").value = e.target.value; paint(e.target.value); }
+    if (/** @type {any} */ (e.target).name === "huefine") { d.querySelectorAll("[name=hue]").forEach((r) => (/** @type {any} */ (r).checked = false)); paint(/** @type {any} */ (e.target).value); }
+    if (/** @type {any} */ (e.target).name === "hue") { /** @type {any} */ (d).querySelector("[name=huefine]").value = /** @type {any} */ (e.target).value; paint(/** @type {any} */ (e.target).value); }
   }, { signal: ac.signal });
   d.addEventListener("change", (e) => {
-    if (e.target.name !== "parent") return;
-    d.querySelector("[data-colour]").hidden = !!e.target.value;
-    d.querySelector("[data-shade]").hidden = !e.target.value;
+    if (/** @type {any} */ (e.target).name !== "parent") return;
+    /** @type {any} */ (d).querySelector("[data-colour]").hidden = !!/** @type {any} */ (e.target).value;
+    /** @type {any} */ (d).querySelector("[data-shade]").hidden = !/** @type {any} */ (e.target).value;
   }, { signal: ac.signal });
   d.addEventListener("click", (e) => {
-    const mv = e.target.closest("[data-move]")?.dataset.move;
+    const mv = /** @type {any} */ (e.target).closest("[data-move]")?.dataset.move;
     if (mv) { moveList(l.id, Number(mv)); return; }
     // close this dialog first, then open the next one once it is fully done
-    if (e.target.closest("[data-sub]")) { after = () => listDialog(null, l.id); dismiss(d); return; }
-    if (e.target.closest("[data-del]")) { after = () => deleteList(l.id); dismiss(d); }
+    if (/** @type {any} */ (e.target).closest("[data-sub]")) { after = () => listDialog(null, l.id); dismiss(d); return; }
+    if (/** @type {any} */ (e.target).closest("[data-del]")) { after = () => deleteList(l.id); dismiss(d); }
   }, { signal: ac.signal });
   let after = null;
   const ok = await done;
@@ -558,7 +559,7 @@ async function filterDialog(id = null) {
   let del = false;
   const ac = new AbortController();
   done.finally(() => ac.abort());
-  d.addEventListener("click", (e) => { if (e.target.closest("[data-del]")) { del = true; dismiss(d); } }, { signal: ac.signal });
+  d.addEventListener("click", (e) => { if (/** @type {any} */ (e.target).closest("[data-del]")) { del = true; dismiss(d); } }, { signal: ac.signal });
   const ok = await done;
   if (del) {
     changeFilters(`Deleted filter ${f.name}`, (fs) => fs.filter((x) => x.id !== id));
@@ -567,9 +568,9 @@ async function filterDialog(id = null) {
     return;
   }
   if (!ok) return;
-  const name = d.querySelector("[name=name]").value.replace(/\s+/g, " ").trim().slice(0, 40);
+  const name = /** @type {any} */ (d).querySelector("[name=name]").value.replace(/\s+/g, " ").trim().slice(0, 40);
   if (!name) { toast("Enter a name.", { tone: "warn" }); return; }
-  const vals = { name, lists: [...d.querySelectorAll("[name=lists]:checked")].map((x) => x.value), minPriority: Number(d.querySelector("[name=minPriority]").value), when: d.querySelector("[name=when]").value, q: d.querySelector("[name=q]").value.trim() };
+  const vals = { name, lists: [...d.querySelectorAll("[name=lists]:checked")].map((x) => /** @type {any} */ (x).value), minPriority: Number(/** @type {any} */ (d).querySelector("[name=minPriority]").value), when: /** @type {any} */ (d).querySelector("[name=when]").value, q: /** @type {any} */ (d).querySelector("[name=q]").value.trim() };
   if (id) return changeFilters(`Filter ${name}`, (fs) => fs.map((x) => (x.id === id ? { ...x, ...vals } : x)));
   let nid = core.slug(name) || "filter", n = 2;
   while (core.filterById(nid)) nid = `${core.slug(name) || "filter"}-${n++}`;
@@ -607,17 +608,17 @@ async function profileDialog({ create = false } = {}) {
   const ac = new AbortController();
   done.finally(() => ac.abort());
   d.addEventListener("change", async (e) => {
-    if (e.target.name !== "avatar" || !e.target.files[0]) return;
-    try { picked = await trimImage(e.target.files[0], { pad: 2, max: 256, square: true }); } catch (err) { toast(err.message, { tone: "bad" }); return; }
-    const label = e.target.closest("label");
+    if (/** @type {any} */ (e.target).name !== "avatar" || !/** @type {any} */ (e.target).files[0]) return;
+    try { picked = await trimImage(/** @type {any} */ (e.target).files[0], { pad: 2, max: 256, square: true }); } catch (err) { toast(err.message, { tone: "bad" }); return; }
+    const label = /** @type {any} */ (e.target).closest("label");
     label.querySelector(".avatar__img, .avatar__letter")?.remove();
     { const im = document.createElement("img"); im.className = "avatar__img"; im.src = picked; im.alt = ""; label.prepend(im); }
   }, { signal: ac.signal });
   d.addEventListener("click", (e) => {
-    const sw = e.target.closest("[data-switch]");
+    const sw = /** @type {any} */ (e.target).closest("[data-switch]");
     if (sw) { d.close(); switchProfile(sw.dataset.switch); return; }
-    if (e.target.closest("[data-new]")) { d.close(); setTimeout(() => profileDialog({ create: true }), 50); return; }
-    if (e.target.closest("[data-delete]")) {
+    if (/** @type {any} */ (e.target).closest("[data-new]")) { d.close(); setTimeout(() => profileDialog({ create: true }), 50); return; }
+    if (/** @type {any} */ (e.target).closest("[data-delete]")) {
       d.close();
       setTimeout(async () => {
         if (!(await ask({ title: `Remove ${p.name}?`, text: "The person leaves the list. Their files stay in data/profiles/ (renamed), so nothing is lost.", ok: "Remove", tone: "danger" }))) return;
@@ -627,7 +628,7 @@ async function profileDialog({ create = false } = {}) {
     }
   }, { signal: ac.signal });
   if (!(await done)) return;
-  const name = d.querySelector("[name=name]").value.trim();
+  const name = /** @type {any} */ (d).querySelector("[name=name]").value.trim();
   if (!name) { toast("Enter a name.", { tone: "warn" }); return; }
   try {
     const r = await api("/api/profiles", { action: create ? "create" : "rename", id: p?.id, name });
@@ -701,16 +702,16 @@ async function importFile(file) {
 
 // ---------- input ----------
 function onListClick(e, { compact = false } = {}) {
-  const row = e.target.closest(".pl-task");
+  const row = /** @type {any} */ (e.target).closest(".pl-task");
   if (!row) return;
-  const id = row.dataset.key, a = e.target.closest("[data-a]")?.dataset.a;
+  const id = row.dataset.key, a = /** @type {any} */ (e.target).closest("[data-a]")?.dataset.a;
   if (a === "done") return toggleDone(id);
   if (a === "day") return toggleDay(id);
   if (a === "later") return prolong(id, e.shiftKey ? 7 : 1);
   if (a === "trash") return trashTask(id);
   if (a === "restore") return restoreTask(id);
   if (a === "purge") return purgeTask(id);
-  if (e.target.closest("[data-edit]")) return;
+  if (/** @type {any} */ (e.target).closest("[data-edit]")) return;
   if (compact) return toggleDay(id);
   if (state.sel !== id) select(id);
 }
@@ -732,38 +733,38 @@ function bind() {
 
   $("quick").addEventListener("submit", quickAdd);
   $("quick-input").addEventListener("input", quickPreview);
-  $("quick-input").addEventListener("keydown", (e) => { if (e.key === "Escape") { e.target.value = ""; quickPreview(); $("list").focus(); } });
+  $("quick-input").addEventListener("keydown", (e) => { if (e.key === "Escape") { /** @type {any} */ (e.target).value = ""; quickPreview(); $("list").focus(); } });
   $("nav").addEventListener("click", (e) => {
-    const tw = e.target.closest("[data-twisty]")?.dataset.twisty;
+    const tw = /** @type {any} */ (e.target).closest("[data-twisty]")?.dataset.twisty;
     if (tw) { state.collapsed.has(tw) ? state.collapsed.delete(tw) : state.collapsed.add(tw); store.set("collapsed", [...state.collapsed]); renderNav(); return; }
-    const ed = e.target.closest("[data-edit-list]")?.dataset.editList;
+    const ed = /** @type {any} */ (e.target).closest("[data-edit-list]")?.dataset.editList;
     if (ed) return listDialog(ed);
-    const ef = e.target.closest("[data-edit-filter]")?.dataset.editFilter;
+    const ef = /** @type {any} */ (e.target).closest("[data-edit-filter]")?.dataset.editFilter;
     if (ef) return filterDialog(ef);
-    if (e.target.closest("[data-new-filter]")) return filterDialog();
-    if (e.target.closest("[data-new-list]")) return listDialog();
-    const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view);
+    if (/** @type {any} */ (e.target).closest("[data-new-filter]")) return filterDialog();
+    if (/** @type {any} */ (e.target).closest("[data-new-list]")) return listDialog();
+    const b = /** @type {any} */ (e.target).closest("[data-view]"); if (b) setView(b.dataset.view);
   });
-  $("nav").addEventListener("contextmenu", (e) => { const r = e.target.closest("[data-list]"); if (r) { e.preventDefault(); listDialog(r.dataset.list); } });
+  $("nav").addEventListener("contextmenu", (e) => { const r = /** @type {any} */ (e.target).closest("[data-list]"); if (r) { e.preventDefault(); listDialog(r.dataset.list); } });
 
   // drag a task onto a list or My Day in the side bar
-  const navTarget = (e) => (e.dataTransfer?.types.includes(ROW) ? e.target.closest("[data-view]") : null);
+  const navTarget = (e) => (e.dataTransfer?.types.includes(ROW) ? /** @type {any} */ (e.target).closest("[data-view]") : null);
   $("nav").addEventListener("dragover", (e) => { const b = navTarget(e); if (!b) return; e.preventDefault(); $("nav").querySelectorAll(".is-over").forEach((x) => x !== b && x.classList.remove("is-over")); b.classList.add("is-over"); });
-  $("nav").addEventListener("dragleave", (e) => e.target.closest?.("[data-view]")?.classList.remove("is-over"));
+  $("nav").addEventListener("dragleave", (e) => /** @type {any} */ (e.target).closest?.("[data-view]")?.classList.remove("is-over"));
   $("nav").addEventListener("drop", (e) => { const b = navTarget(e); if (!b) return; e.preventDefault(); b.classList.remove("is-over"); moveTo(e.dataTransfer.getData(ROW), b.dataset.view); });
   initReorder($("list"), { row: ".pl-task", key: "key", onMove: reorder, enabled: () => !["trash", "done"].includes(state.view) });
 
   $("list").addEventListener("click", (e) => onListClick(e));
   $("suggest-list").addEventListener("click", (e) => onListClick(e, { compact: true }));
-  $("list").addEventListener("dblclick", (e) => { const r = e.target.closest(".pl-task"); if (r && e.target.closest(".pl-task__main")) { state.sel = r.dataset.key; state.editing = r.dataset.key; renderList(); } });
-  $("list").addEventListener("keydown", (e) => { if (!e.target.matches("[data-edit]")) return; if (e.key === "Enter") { e.preventDefault(); commitEdit(e.target, true); } if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); commitEdit(e.target, false); } });
-  $("list").addEventListener("focusout", (e) => { if (e.target.matches("[data-edit]") && state.editing) commitEdit(e.target, true); });
+  $("list").addEventListener("dblclick", (e) => { const r = /** @type {any} */ (e.target).closest(".pl-task"); if (r && /** @type {any} */ (e.target).closest(".pl-task__main")) { state.sel = r.dataset.key; state.editing = r.dataset.key; renderList(); } });
+  $("list").addEventListener("keydown", (e) => { if (!/** @type {any} */ (e.target).matches("[data-edit]")) return; if (e.key === "Enter") { e.preventDefault(); commitEdit(e.target, true); } if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); commitEdit(e.target, false); } });
+  $("list").addEventListener("focusout", (e) => { if (/** @type {any} */ (e.target).matches("[data-edit]") && state.editing) commitEdit(e.target, true); });
   $("view-tools").addEventListener("click", async (e) => {
-    const ed = e.target.closest("[data-edit-list]")?.dataset.editList;
+    const ed = /** @type {any} */ (e.target).closest("[data-edit-list]")?.dataset.editList;
     if (ed) return listDialog(ed);
-    const ef = e.target.closest("[data-edit-filter]")?.dataset.editFilter;
+    const ef = /** @type {any} */ (e.target).closest("[data-edit-filter]")?.dataset.editFilter;
     if (ef) return filterDialog(ef);
-    const t = e.target.closest("[data-tool]")?.dataset.tool;
+    const t = /** @type {any} */ (e.target).closest("[data-tool]")?.dataset.tool;
     if (t === "wprev" || t === "wnext" || t === "wnow") {
       state.weekStart = t === "wnow" ? core.weekStart(state.today) : core.addDays(state.weekStart, t === "wprev" ? -7 : 7);
       return renderList();
@@ -776,62 +777,62 @@ function bind() {
   });
 
   $("view-tools").addEventListener("change", (e) => {
-    if (e.target.dataset.tool !== "sort") return;
-    state.sorts[state.view] = e.target.value; store.set("sorts", state.sorts); renderList();
+    if (/** @type {any} */ (e.target).dataset.tool !== "sort") return;
+    state.sorts[state.view] = /** @type {any} */ (e.target).value; store.set("sorts", state.sorts); renderList();
   });
   let qTimer;
   $("view-tools").addEventListener("input", (e) => {
-    if (e.target.id !== "search") return;
+    if (/** @type {any} */ (e.target).id !== "search") return;
     clearTimeout(qTimer);
-    qTimer = setTimeout(() => { state.q = e.target.value.trim(); state.sel = null; render(); }, 120);
+    qTimer = setTimeout(() => { state.q = /** @type {any} */ (e.target).value.trim(); state.sel = null; render(); }, 120);
   });
-  $("view-tools").addEventListener("keydown", (e) => { if (e.target.id === "search" && e.key === "Escape") { e.stopPropagation(); state.q = ""; render(); $("list").focus(); } });
+  $("view-tools").addEventListener("keydown", (e) => { if (/** @type {any} */ (e.target).id === "search" && e.key === "Escape") { e.stopPropagation(); state.q = ""; render(); $("list").focus(); } });
 
   // the week: click to select, tick to finish, drag between days (or back to "not planned")
   const wk = $("week");
   wk.addEventListener("click", (e) => {
-    const add = e.target.closest("[data-add-day]")?.dataset.addDay;
+    const add = /** @type {any} */ (e.target).closest("[data-add-day]")?.dataset.addDay;
     if (add) { $("quick-input").value = ` ${add}`; $("quick-input").focus(); $("quick-input").setSelectionRange(0, 0); quickPreview(); return; }
-    const card = e.target.closest(".pl-card");
+    const card = /** @type {any} */ (e.target).closest(".pl-card");
     if (!card || card.hasAttribute("data-round")) return;
-    if (e.target.closest("[data-a=done]")) return toggleDone(card.dataset.key);
+    if (/** @type {any} */ (e.target).closest("[data-a=done]")) return toggleDone(card.dataset.key);
     state.sel = card.dataset.key; renderWeek(); renderDetail();
   });
   wk.addEventListener("dragstart", (e) => {
-    const card = e.target.closest(".pl-card");
+    const card = /** @type {any} */ (e.target).closest(".pl-card");
     if (!card) return;
     e.dataTransfer.setData(ROW, card.dataset.key);
     e.dataTransfer.effectAllowed = "move";
     card.classList.add("is-dragging");
   });
   wk.addEventListener("dragend", () => wk.querySelectorAll(".is-dragging, .is-over").forEach((x) => x.classList.remove("is-dragging", "is-over")));
-  const dropZone = (e) => (e.dataTransfer?.types.includes(ROW) ? e.target.closest("[data-day]") : null);
+  const dropZone = (e) => (e.dataTransfer?.types.includes(ROW) ? /** @type {any} */ (e.target).closest("[data-day]") : null);
   wk.addEventListener("dragover", (e) => { const z = dropZone(e); if (!z || z.classList.contains("is-past")) return; e.preventDefault(); wk.querySelectorAll(".is-over").forEach((x) => x !== z && x.classList.remove("is-over")); z.classList.add("is-over"); });
   wk.addEventListener("drop", (e) => { const z = dropZone(e); if (!z) return; e.preventDefault(); z.classList.remove("is-over"); planTask(e.dataTransfer.getData(ROW), z.dataset.day || null); });
 
   // details panel: text saves when you leave the field, choices at once
   const d = $("detail");
   d.addEventListener("click", (e) => {
-    const id = state.sel, a = e.target.closest("[data-d]")?.dataset.d, pct = e.target.closest("[data-pct]")?.dataset.pct;
+    const id = state.sel, a = /** @type {any} */ (e.target).closest("[data-d]")?.dataset.d, pct = /** @type {any} */ (e.target).closest("[data-pct]")?.dataset.pct;
     if (pct != null) return setPct(id, Number(pct));
-    const step = e.target.closest("[data-step]")?.dataset.step;
-    if (step && e.target.closest("[data-step-del]")) return stepAct(id, "removed a step", (x, now) => core.removeStep(x, step, now));
+    const step = /** @type {any} */ (e.target).closest("[data-step]")?.dataset.step;
+    if (step && /** @type {any} */ (e.target).closest("[data-step-del]")) return stepAct(id, "removed a step", (x, now) => core.removeStep(x, step, now));
     if (a === "close") { state.sel = null; render(); $("list").focus(); }
     if (a === "done") toggleDone(id);
     if (a === "day") toggleDay(id);
     if (a === "later") prolong(id, 1);
     if (a === "trash") trashTask(id);
   });
-  d.addEventListener("input", (e) => { if (e.target.dataset.f === "progress") e.target.nextElementSibling.textContent = `${e.target.value}%`; });
+  d.addEventListener("input", (e) => { if (/** @type {any} */ (e.target).dataset.f === "progress") e.target.nextElementSibling.textContent = `${/** @type {any} */ (e.target).value}%`; });
   d.addEventListener("change", (e) => {
-    const f = e.target.dataset.f, id = state.sel, t = byId(id);
-    const step = e.target.closest("[data-step]")?.dataset.step;
-    if (step && e.target.matches("[data-step-toggle]")) return stepAct(id, "ticked a step", (x, now) => core.toggleStep(x, step, now));
-    if (step && e.target.matches("[data-step-text]")) return stepAct(id, "renamed a step", (x, now) => core.renameStep(x, step, e.target.value, now));
+    const f = /** @type {any} */ (e.target).dataset.f, id = state.sel, t = byId(id);
+    const step = /** @type {any} */ (e.target).closest("[data-step]")?.dataset.step;
+    if (step && /** @type {any} */ (e.target).matches("[data-step-toggle]")) return stepAct(id, "ticked a step", (x, now) => core.toggleStep(x, step, now));
+    if (step && /** @type {any} */ (e.target).matches("[data-step-text]")) return stepAct(id, "renamed a step", (x, now) => core.renameStep(x, step, /** @type {any} */ (e.target).value, now));
     if (!f || !t) return;
-    let v = e.target.value;
+    let v = /** @type {any} */ (e.target).value;
     if (f === "progress") return setPct(id, Number(v));
-    if (f === "title") { v = v.replace(/\s+/g, " ").trim(); if (!v) { e.target.value = t.title; return; } }
+    if (f === "title") { v = v.replace(/\s+/g, " ").trim(); if (!v) { /** @type {any} */ (e.target).value = t.title; return; } }
     if (f === "repeat") v = v ? { every: v, n: 1 } : null;
     if (f === "due") v = v || null;
     if (f === "priority") v = Number(v);
@@ -840,11 +841,11 @@ function bind() {
     update(id, `${t.title}: ${f.replace("_min", "")}`, (x) => ({ ...x, [f]: v, ...(f === "repeat" && v && !x.due ? { due: state.today } : {}), ...(f === "list" ? { order: Date.now() } : {}), updated: new Date().toISOString() }));
   });
   d.addEventListener("keydown", (e) => {
-    if (e.target.dataset.f === "title" && e.key === "Enter") { e.preventDefault(); e.target.blur(); }
-    if (e.target.matches("[data-step-text]") && e.key === "Enter") { e.preventDefault(); e.target.blur(); }
-    if (e.target.matches("[data-step-new]") && e.key === "Enter") {
+    if (/** @type {any} */ (e.target).dataset.f === "title" && e.key === "Enter") { e.preventDefault(); e.target.blur(); }
+    if (/** @type {any} */ (e.target).matches("[data-step-text]") && e.key === "Enter") { e.preventDefault(); e.target.blur(); }
+    if (/** @type {any} */ (e.target).matches("[data-step-new]") && e.key === "Enter") {
       e.preventDefault();
-      const v = e.target.value.trim();
+      const v = /** @type {any} */ (e.target).value.trim();
       if (!v) return;
       stepAct(state.sel, "added a step", (x, now) => core.addStep(x, v, now));
       $("detail").querySelector("[data-step-new]")?.focus();
@@ -853,9 +854,9 @@ function bind() {
 
   // menu
   $("menu-btn").addEventListener("click", () => { const m = $("more-menu"); m.hidden = !m.hidden; $("menu-btn").setAttribute("aria-expanded", String(!m.hidden)); if (!m.hidden) m.querySelector("button").focus(); });
-  $("more-menu").addEventListener("click", (e) => { const b = e.target.closest("[data-act]"); if (b) menuAction(b.dataset.act); });
-  document.addEventListener("pointerdown", (e) => { if (!e.target.closest("#more-menu, #menu-btn")) { $("more-menu").hidden = true; $("menu-btn").setAttribute("aria-expanded", "false"); } });
-  $("import-file").addEventListener("change", (e) => { if (e.target.files[0]) importFile(e.target.files[0]); e.target.value = ""; });
+  $("more-menu").addEventListener("click", (e) => { const b = /** @type {any} */ (e.target).closest("[data-act]"); if (b) menuAction(b.dataset.act); });
+  document.addEventListener("pointerdown", (e) => { if (!/** @type {any} */ (e.target).closest("#more-menu, #menu-btn")) { $("more-menu").hidden = true; $("menu-btn").setAttribute("aria-expanded", "false"); } });
+  $("import-file").addEventListener("change", (e) => { if (/** @type {any} */ (e.target).files[0]) importFile(/** @type {any} */ (e.target).files[0]); /** @type {any} */ (e.target).value = ""; });
   $("profile-btn").addEventListener("click", () => profileDialog());
 
   // keyboard: everything without the mouse (not while typing, not with a dialog open)
@@ -911,19 +912,19 @@ async function calendarDialog() {
   const ac = new AbortController();
   done.finally(() => ac.abort());
   d.addEventListener("click", (e) => {
-    if (e.target.closest("[data-refresh]")) { after = () => loadEvents({ force: true, say: true }); dismiss(d); }
-    if (e.target.closest("[data-unlink]")) { after = async () => { await saveSettings({ calendarUrl: "" }); state.events = []; render(); toast("Calendar unlinked.", { tone: "info" }); }; dismiss(d); }
-    if (e.target.closest("[data-feed-new]")) { after = async () => { await saveSettings({ feed: "new" }); calendarDialog(); }; dismiss(d); }
-    if (e.target.closest("[data-feed-off]")) { after = async () => { await saveSettings({ feed: "off" }); toast("Subscribe link turned off.", { tone: "info" }); }; dismiss(d); }
-    if (e.target.closest("[data-copy]")) navigator.clipboard?.writeText(d.querySelector("[data-feed]").value).then(() => toast("Link copied.", { tone: "good", timeout: 1500 }));
-    if (e.target.closest("[data-ics]")) menuAction("ics");
+    if (/** @type {any} */ (e.target).closest("[data-refresh]")) { after = () => loadEvents({ force: true, say: true }); dismiss(d); }
+    if (/** @type {any} */ (e.target).closest("[data-unlink]")) { after = async () => { await saveSettings({ calendarUrl: "" }); state.events = []; render(); toast("Calendar unlinked.", { tone: "info" }); }; dismiss(d); }
+    if (/** @type {any} */ (e.target).closest("[data-feed-new]")) { after = async () => { await saveSettings({ feed: "new" }); calendarDialog(); }; dismiss(d); }
+    if (/** @type {any} */ (e.target).closest("[data-feed-off]")) { after = async () => { await saveSettings({ feed: "off" }); toast("Subscribe link turned off.", { tone: "info" }); }; dismiss(d); }
+    if (/** @type {any} */ (e.target).closest("[data-copy]")) navigator.clipboard?.writeText(/** @type {any} */ (d).querySelector("[data-feed]").value).then(() => toast("Link copied.", { tone: "good", timeout: 1500 }));
+    if (/** @type {any} */ (e.target).closest("[data-ics]")) menuAction("ics");
   }, { signal: ac.signal });
   const ok = await done;
   try {
     if (after) return await after();
     if (!ok) return;
-    const url = d.querySelector("[name=url]").value.trim();
-    const patch = { calendarList: d.querySelector("[name=list]").value, autoImport: d.querySelector("[name=auto]").checked };
+    const url = /** @type {any} */ (d).querySelector("[name=url]").value.trim();
+    const patch = { calendarList: /** @type {any} */ (d).querySelector("[name=list]").value, autoImport: /** @type {any} */ (d).querySelector("[name=auto]").checked };
     if (url) { patch.calendarUrl = url; toast("Reading the calendar…", { timeout: 2000 }); }
     await saveSettings(patch);
     await loadEvents({ say: !!url });
@@ -972,9 +973,9 @@ function renderDayEvents() {
 }
 
 function bindExtras() {
-  for (const host of [$("dayevents"), $("week")]) host.addEventListener("click", (e) => { const u = e.target.closest("[data-ev-import]")?.dataset.evImport; if (u) { e.stopPropagation(); importEvent(u); } });
+  for (const host of [$("dayevents"), $("week")]) host.addEventListener("click", (e) => { const u = /** @type {any} */ (e.target).closest("[data-ev-import]")?.dataset.evImport; if (u) { e.stopPropagation(); importEvent(u); } });
   document.addEventListener("keydown", (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]") || e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]") || /** @type {any} */ (e.target).closest?.("input, textarea, select, [contenteditable]")) return;
     if (e.key === "c" || e.key === "C") { e.preventDefault(); openChat(); }
   });
   // re-read the calendar every 10 minutes while the page is open and visible
