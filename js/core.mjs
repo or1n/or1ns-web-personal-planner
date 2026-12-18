@@ -169,7 +169,7 @@ export function lastFinish(tasks, today) {
 export function actualMinutes(tasks, t, now = new Date(), today = isoDay(now)) {
   const last = lastFinish(tasks.filter((x) => x.id !== t.id), today);
   if (!last) return t.estimate_min ?? null;
-  const m = (now - new Date(last)) / 60000;
+  const m = (+now - +new Date(last)) / 60000;
   return m >= 0 && m <= 720 ? Math.round(m) : t.estimate_min ?? null;
 }
 /** Start and end for each open My Day task in order, from now; partly done tasks need only what is left. */
@@ -241,7 +241,7 @@ export function weekPlan(tasks, start, today) {
     if (d && cols[d]) cols[d].push(t);
   }
   return days.map((day) => {
-    const list = cols[day].sort((a, b) => !!a.done_at - !!b.done_at || (b.priority || 0) - (a.priority || 0) || (a.day_order ?? 0) - (b.day_order ?? 0));
+    const list = cols[day].sort((a, b) => Number(!!a.done_at) - Number(!!b.done_at) || (b.priority || 0) - (a.priority || 0) || (a.day_order ?? 0) - (b.day_order ?? 0));
     return { day, tasks: list, minutes: list.filter((t) => !t.done_at).reduce((s, t) => s + (t.estimate_min || 0), 0) };
   });
 }
@@ -291,7 +291,7 @@ export const unpickDay = (t, now = new Date()) => touch(t, { day: null }, now);
 
 /** Trash older than `days` is removed for good. */
 export const purgeTrash = (tasks, { now = new Date(), days = 30 } = {}) =>
-  tasks.filter((t) => !t.deleted_at || now - new Date(t.deleted_at) < days * 864e5);
+  tasks.filter((t) => !t.deleted_at || +now - +new Date(t.deleted_at) < days * 864e5);
 
 // ---------- what shows where ----------
 export const isOpen = (t) => !t.deleted_at && !t.done_at;
@@ -309,6 +309,7 @@ function sorter(sort, key) {
   return man;
 }
 /** A list view shows its own tasks and those of every list nested under it. `q` searches every list. */
+/** @param {any[]} tasks @param {string} view @param {{ today?: string, done?: boolean, q?: string, sort?: string }} [o] */
 export function viewTasks(tasks, view, { today, done = false, sort = "manual", q = "" } = {}) {
   if (q) {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
@@ -477,7 +478,7 @@ export function expandEvents(events, from, to) {
     const DAYS2 = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
     const byday = r.BYDAY ? r.BYDAY.split(",").map((x) => DAYS2.indexOf(x.slice(-2))).filter((x) => x >= 0) : null;
     let n = 0, d = e.start, guard = 0;
-    const len = Math.round((parseDay(e.end) - parseDay(e.start)) / 864e5);
+    const len = Math.round((+parseDay(e.end) - +parseDay(e.start)) / 864e5);
     const emit = (day) => { n++; if (!e.exdates.includes(day) && day <= to && addDays(day, len) >= from) out.push({ ...e, uid: `${e.uid}@${day}`, series: e.uid, start: day, end: addDays(day, len) }); };
     while (guard++ < 2000 && n < 400 && d <= to && (!until || d <= until) && (!count || n < count)) {
       if (r.FREQ === "WEEKLY" && byday) {

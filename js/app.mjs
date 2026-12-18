@@ -41,7 +41,7 @@ async function api(path, body) {
 }
 // Saves are quiet and batched (250 ms). Each carries `base`, the version this page last saw; if another
 // tab changed the data in between, the server answers 409 and the page reloads the latest instead of overwriting it.
-let saveTimer = 0, saveLabel = "", saving = Promise.resolve(), pending = false;
+let saveTimer = 0, saveLabel = "", /** @type {Promise<unknown>} */ saving = Promise.resolve(), pending = false;
 function save(label) {
   saveLabel = label;
   pending = true;
@@ -178,7 +178,7 @@ const PRI = [null, { cls: "low", txt: "Low" }, { cls: "med", txt: "Medium" }, { 
 const fmtDay = (d, opt) => core.parseDay(d).toLocaleDateString("en-GB", opt);
 function dueText(due) {
   if (!due) return { text: "", cls: "" };
-  const diff = Math.round((core.parseDay(due) - core.parseDay(state.today)) / 864e5);
+  const diff = Math.round((+core.parseDay(due) - +core.parseDay(state.today)) / 864e5);
   if (diff < 0) return { text: diff === -1 ? "Yesterday" : `${-diff} days late`, cls: "pl-chip--late" };
   if (diff === 0) return { text: "Today", cls: "pl-chip--today" };
   if (diff === 1) return { text: "Tomorrow", cls: "" };
@@ -190,7 +190,7 @@ const hm = (d) => d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit",
 let sched = null; // My Day time plan, made fresh on each draw
 
 function rowHtml(t, { compact = false } = {}) {
-  const l = core.listById(t.list) || { hue: 0, name: "?" };
+  const l = /** @type {{ hue: number, name: string, short?: string }} */ (core.listById(t.list) || { hue: 0, name: "?" });
   const done = !!t.done_at, inTrash = !!t.deleted_at;
   const onDay = core.isOnDay(t, state.today);
   const due = dueText(t.due);
@@ -502,7 +502,7 @@ async function listDialog(id = null, parent = null) {
   const ok = await done;
   if (after) { await new Promise((r) => setTimeout(r, 0)); return after(); }
   if (!ok) return;
-  const f = (n) => d.querySelector(`[name=${n}]`);
+  const f = (n) => /** @type {HTMLInputElement} */ (d.querySelector(`[name=${n}]`));
   const name = f("name").value.replace(/\s+/g, " ").trim().slice(0, 40);
   if (!name) { toast("Enter a name.", { tone: "warn" }); return; }
   const vals = { name, parent: f("parent").value || null, hue: Number(f("huefine").value), priority: Number(f("priority").value), repeat: f("repeat").value ? { every: f("repeat").value, n: 1 } : null };
@@ -603,7 +603,7 @@ async function profileDialog({ create = false } = {}) {
       ${p && state.profiles.length > 1 ? html`<button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-delete>Remove this person</button>` : ""}
     </div>`,
   });
-  const d = document.querySelector("dialog.ask");
+  const d = /** @type {HTMLDialogElement} */ (document.querySelector("dialog.ask"));
   let picked = null;
   const ac = new AbortController();
   done.finally(() => ac.abort());
@@ -974,10 +974,6 @@ function renderDayEvents() {
 
 function bindExtras() {
   for (const host of [$("dayevents"), $("week")]) host.addEventListener("click", (e) => { const u = /** @type {any} */ (e.target).closest("[data-ev-import]")?.dataset.evImport; if (u) { e.stopPropagation(); importEvent(u); } });
-  document.addEventListener("keydown", (e) => {
-    if (e.ctrlKey || e.metaKey || e.altKey || document.querySelector("dialog[open]") || /** @type {any} */ (e.target).closest?.("input, textarea, select, [contenteditable]")) return;
-    if (e.key === "c" || e.key === "C") { e.preventDefault(); openChat(); }
-  });
   // re-read the calendar every 10 minutes while the page is open and visible
   setInterval(() => { if (document.visibilityState === "visible") loadEvents(); }, 10 * 60e3);
 }
