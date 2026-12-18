@@ -1,8 +1,42 @@
 # Planner (or1ns-web-personal-planner)
 
+**Lists, a day plan and a week plan, kept on this PC**
+
 <!-- shared:begin -->
 > **How this is made.** I'm a software developer (or1n). I build and learn in the open and use AI coding assistants, mainly Claude (Anthropic), to draft, review and explain code. I design, test and decide every change myself. This is stated openly.
 <!-- shared:end -->
+
+<!-- showcase:begin -->
+
+[![Open repo](https://img.shields.io/badge/Open%20repo-or1ns--web--personal--planner-2ea043?style=for-the-badge&logo=github)](https://github.com/or1n/or1ns-web-personal-planner)
+
+**MSClassic:** Hub (Wiki) (public after history clean-up) · [Sin Builder](https://github.com/or1n/or1ns-web-msclassic-sin-builder) · [Scroll Lab](https://github.com/or1n/or1ns-web-msclassic-scroll-lab) · [Market](https://github.com/or1n/or1ns-web-msclassic-market) · NX Portfolio (public after history clean-up) · [Chrome extension](https://github.com/or1n/or1ns-web-msclassic-market-chromium-extension) · [Tray](https://github.com/or1n/or1ns-web-msclassic-tray)  
+**Personal:** [Planner](https://github.com/or1n/or1ns-web-personal-planner) · Resume Builder (public after history clean-up) · [Invoices](https://github.com/or1n/or1ns-web-personal-invoices) · [Expense Splitter](https://github.com/or1n/or1ns-web-personal-splitter) · [App Inventory](https://github.com/or1n/or1ns-web-personal-app-inventory) · [Tray](https://github.com/or1n/or1ns-web-personal-tray)  
+**Monoframe:** [Monoframe site](https://github.com/or1n/or1ns-web-monoframe)  
+**Shared base:** Shared UI/UX library (public after history clean-up)
+
+**Theme.** A flat, non-pixel theme with its own loading screen (percent, time left). The pixel-art style is only for the MapleStory Classic web apps, MWatch and the Chrome extension.
+
+### How Planner works
+
+![How Planner works](docs/diagrams/how-it-works.svg)
+
+### Screenshots
+
+| Screenshot (planned) | File | What it shows |
+| --- | --- | --- |
+| 01-hero | `docs/screenshots/01-hero.png` | Day plan (dummy data) |
+| 02-week | `docs/screenshots/02-week.png` | Week view (dummy data) |
+| 99-light | `docs/screenshots/99-light.png` | Light theme |
+
+Dark theme, transparent PNG, one isolated element, rounded corners, tight crop; one light-theme shot per repo.
+<!-- screenshot slot: uncomment when the files exist
+![01-hero.png](docs/screenshots/01-hero.png)
+![02-week.png](docs/screenshots/02-week.png)
+![99-light.png](docs/screenshots/99-light.png)
+-->
+
+<!-- showcase:end -->
 
 Nested lists, a day plan, a week view, checklists and saved filters, per person. Runs on this PC; the data stays here.
 
@@ -11,7 +45,7 @@ Nested lists, a day plan, a week view, checklists and saved filters, per person.
 2. Double-click **`Start Planner.cmd`** (starts the Personal suite), then open http://localhost:8780/planner/.
 3. Tests: `node --test tests/`
 
-## What is different in this repo
+## How it works and how it is coded
 - **One rules file for browser, server and tests.** `js/core.mjs` (task model, repeats, quick-add parser `#list !1 fri ~30m`, diffs, trash purge, .ics export and import) has no DOM and no Node imports, so the same file runs in all three places.
 - **Storage is per profile, with an audit trail.** `tasks.json` per profile (schema v2) plus an append-only `events.jsonl` of every create, update and purge. Writes are written atomically (`writeAtomic`), one at a time per server, and carry the `saved` stamp the page read; if another tab saved first the server answers 409 and the page reloads instead of overwriting.
 - **Secrets are encrypted at rest.** Calendar links and similar settings go through `lib/secrets.mjs` (AES-256-GCM, random IV); the rest of the settings are plain JSON.
