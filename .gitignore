@@ -1,2 +1,20 @@
 data/
 node_modules/
+# private data and secrets stay local
+.env
+.env.*
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+logs/
+*.log
+*.tmp
+ext-tokens.json
+overlay.json
+captures/
+exports/
+backups/
+*.pem
+*.key
+.claude/
