@@ -13,6 +13,7 @@ import { mkdir, writeFile, appendFile, readFile, rename } from "node:fs/promises
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { send, readJson, serveFile, guard, isSharedAsset } from "../../shared/node/http.mjs";
+import { serveAppFile } from "../../shared/node/asset-links.mjs";
 import { writeAtomic, readJsonFile } from "../../shared/node/files.mjs";
 import { lookup } from "node:dns/promises";
 import { randomBytes } from "node:crypto";
@@ -268,7 +269,7 @@ export const handler = async (req, res) => {
     let rel = decodeURIComponent(url.pathname).replace(/^\/+/, "");
     if (!rel || rel.endsWith("/")) rel += "index.html";
     if (/^(data|tests|lib|node_modules)\//.test(rel) || /^package(-lock)?\.json$/.test(rel) || /^server\.mjs$/.test(rel)) return send(res, 403, "Forbidden", "text/plain; charset=utf-8");
-    return await serveFile(res, ROOT, rel);
+    return await serveAppFile(req, res, ROOT, rel, SHARED);
   } catch (err) {
     if (err.code === "ENOENT") return send(res, 404, "Not found", "text/plain; charset=utf-8");
     console.error(err);
