@@ -49,6 +49,28 @@ Dark theme, transparent PNG, one isolated element, rounded corners, tight crop; 
 
 Nested lists, a day plan, a week view, checklists and saved filters, per person. Runs on this PC; the data stays here.
 
+## Features
+
+### Plan your tasks
+- Nested lists and checklists.
+- Quick add with a short syntax such as `#list !1 fri ~30m`.
+- Repeating tasks.
+- A trash that purges old items.
+
+### Day and week
+- A day plan (My Day) and a week view.
+- Saved filters.
+
+### Calendars
+- Import and export of `.ics` files.
+- Calendar feeds from links you add, fetched safely by the server.
+
+### Your data
+- Separate data per person (profile).
+- Every create, update and purge is kept in an audit trail.
+- Calendar links are stored encrypted.
+- Installable as an app window.
+
 ## Quick start
 1. Needs Node.js 20 or newer.
 2. Double-click **`Start Planner.cmd`** (starts the Personal suite), then open http://localhost:8780/planner/.
