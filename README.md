@@ -21,29 +21,11 @@
 
 ![How Planner works](docs/diagrams/how-it-works.svg)
 
-### Screenshots
+![Planner with the example profile](docs/screenshots/00-app.png)
+
+All screenshots use the built-in example profile "jane-doe": made-up lists and tasks. Open it with `?profile=jane-doe`; it does not change who is active.
 
 **Stack.** Front end: plain ES modules drawn with lit-html (Trusted Types and a strict CSP), flat non-pixel theme. Back end: the Personal suite server (Node 26, `node:http`) on port 8780, saving to local JSON files. Secrets are encrypted with AES-256-GCM.
-
-#### My Day
-
-Today's tasks, suggested first, with priority and progress (dummy data).
-
-<img src="docs/screenshots/01-my-day.png" width="900" alt="My Day">
-
-#### Lists and filters
-
-Lists, filters and the week plan.
-
-<img src="docs/screenshots/02-lists.png" width="240" alt="Lists and filters">
-
-#### Light theme
-
-The same page in the light theme.
-
-<img src="docs/screenshots/99-light.png" width="900" alt="Light theme">
-
-Dark theme, transparent PNG, one isolated element, rounded corners, tight crop; one light-theme shot per repo.
 
 <!-- showcase:end -->
 
@@ -51,25 +33,36 @@ Nested lists, a day plan, a week view, checklists and saved filters, per person.
 
 ## Features
 
-### Plan your tasks
-- Nested lists and checklists.
-- Quick add with a short syntax such as `#list !1 fri ~30m`.
-- Repeating tasks.
-- A trash that purges old items.
+### My Day
+A day plan with a progress bar, planned times and the tasks you can pull in from your lists.
 
-### Day and week
-- A day plan (My Day) and a week view.
-- Saved filters.
+<img src="docs/screenshots/f1-my-day.png" width="900" alt="My Day">
+
+### Lists and saved filters
+Nested lists with their own colours and priority, and saved filters.
+
+<img src="docs/screenshots/f2-lists-filters.png" width="240" alt="Lists and filters">
+
+### Week
+Drag tasks onto a day; tasks without a date wait underneath.
+
+<img src="docs/screenshots/f3-week.png" width="900" alt="Week">
+
+### A list
+Everything in a list and its sub-lists, with due dates and estimates.
+
+<img src="docs/screenshots/f4-list.png" width="900" alt="A list">
+
+### Task details
+Notes, steps, priority, estimate, repeat and the log of finished rounds.
+
+<img src="docs/screenshots/f5-task-detail.png" width="400" alt="Task details">
 
 ### Calendars
-- Import and export of `.ics` files.
-- Calendar feeds from links you add, fetched safely by the server.
+Import and export of `.ics` files, and calendar feeds from links you add, fetched safely by the server.
 
 ### Your data
-- Separate data per person (profile).
-- Every create, update and purge is kept in an audit trail.
-- Calendar links are stored encrypted.
-- Installable as an app window.
+Separate data per person (profile), an audit trail of every create, update and purge, encrypted calendar links, and an installable app window.
 
 ## Quick start
 1. Needs Node.js 20 or newer.
