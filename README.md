@@ -23,18 +23,27 @@
 
 ### Screenshots
 
-| Screenshot | File | What it shows |
-| --- | --- | --- |
-| 01-my-day | `docs/screenshots/01-my-day.png` | My Day |
-| 02-lists | `docs/screenshots/02-lists.png` | Lists and filters |
-| 99-light | `docs/screenshots/99-light.png` | Light theme |
+**Stack.** Front end: plain ES modules drawn with lit-html (Trusted Types and a strict CSP), flat non-pixel theme. Back end: the Personal suite server (Node 26, `node:http`) on port 8780, saving to local JSON files. Secrets are encrypted with AES-256-GCM.
+
+#### My Day
+
+Today's tasks, suggested first, with priority and progress (dummy data).
+
+<img src="docs/screenshots/01-my-day.png" width="900" alt="My Day">
+
+#### Lists and filters
+
+Lists, filters and the week plan.
+
+<img src="docs/screenshots/02-lists.png" width="240" alt="Lists and filters">
+
+#### Light theme
+
+The same page in the light theme.
+
+<img src="docs/screenshots/99-light.png" width="900" alt="Light theme">
 
 Dark theme, transparent PNG, one isolated element, rounded corners, tight crop; one light-theme shot per repo.
-
-![01-my-day.png](docs/screenshots/01-my-day.png)
-![02-lists.png](docs/screenshots/02-lists.png)
-![99-light.png](docs/screenshots/99-light.png)
-
 
 <!-- showcase:end -->
 
