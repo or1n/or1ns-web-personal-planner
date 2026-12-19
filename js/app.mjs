@@ -982,7 +982,7 @@ function bindExtras() {
 bind();
 bindExtras();
 try {
-  await load();
+  await load(new URLSearchParams(location.search).get("profile") || undefined);   // ?profile=<id> opens that person without changing who is active
   renderProfile();
   render();
   $("list").focus();

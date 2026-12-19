@@ -18,6 +18,7 @@ import { writeAtomic, readJsonFile } from "../../shared/node/files.mjs";
 import { lookup } from "node:dns/promises";
 import { randomBytes } from "node:crypto";
 import { cleanTask, cleanLists, cleanFilters, diffTasks, purgeTrash, toICS, setLists, parseICS, expandEvents, isoDay, addDays } from "./js/core.mjs";
+import { demoData } from "./js/demo.mjs";
 import { secretStore } from "./lib/secrets.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)));
@@ -48,6 +49,14 @@ async function readProfiles() {
     await writeAtomic(PROFILES, json(db));
   }
   db.profiles ||= [];
+  // The example profile (a made-up person) is added once, so there is always something to look at and to photograph.
+  if (!db.profiles.some((p) => p.id === "jane-doe") && !db.demoDone) {
+    db.demoDone = true;
+    await mkdir(join(PDIR, "jane-doe"), { recursive: true });
+    await writeAtomic(tasksFile("jane-doe"), json(demoData()));
+    db.profiles.push({ id: "jane-doe", name: "Jane Doe", avatar: null, created: new Date().toISOString() });
+    await writeAtomic(PROFILES, json(db));
+  }
   return db;
 }
 // One file per person: { v, lists, tasks }. A v1 file (no lists) gets the starting lists; its tasks keep their list ids.
