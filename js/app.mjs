@@ -3,7 +3,7 @@
 // (the server checks it and writes the change history).
 import * as core from "./core.mjs";
 import { initTheme } from "/shared/js/ui.mjs";
-import { html, svg, nothing, fresh } from "/shared/js/view.mjs";
+import { html, svg, nothing, fresh, sty } from "/shared/js/view.mjs";
 import { initTooltips } from "/shared/js/tooltip.mjs";
 import { toast, initFeedback } from "/shared/js/feedback.mjs";
 import { ask } from "/shared/js/dialog.mjs";
@@ -219,12 +219,12 @@ function rowHtml(t, { compact = false } = {}) {
   const title = state.editing === t.id
     ? html`<input class="pl-task__edit" data-edit value="${t.title}" maxlength="300" aria-label="Task name">`
     : html`<span class="pl-task__title">${t.title}</span>`;
-  return html`<li class="pl-task list-hue${done ? " is-done" : ""}${state.sel === t.id && !compact ? " is-selected" : ""}" style="${core.colorStyle(t.list)}" data-key="${t.id}" role="option" aria-selected="${state.sel === t.id}" draggable="${!compact && !inTrash}">
+  return html`<li class="pl-task list-hue${done ? " is-done" : ""}${state.sel === t.id && !compact ? " is-selected" : ""}" ${sty(`${core.colorStyle(t.list)}`)} data-key="${t.id}" role="option" aria-selected="${state.sel === t.id}" draggable="${!compact && !inTrash}">
     <button class="pl-check" data-a="done" type="button" title="${done ? "Not done yet" : t.repeat ? "Done for this time (X)" : "Done (X)"}" aria-label="${done ? "Mark as not done" : "Mark as done"}" ?disabled=${inTrash}>${icon("check")}</button>
     <div class="pl-task__main">${title}</div>
     <div class="pl-meta">${chips}</div>
     <div class="pl-acts">${acts}</div>
-    ${t.progress > 0 && !done ? html`<span class="pl-task__progress" style="width:${t.progress}%"></span>` : ""}
+    ${t.progress > 0 && !done ? html`<span class="pl-task__progress" ${sty(`width:${t.progress}%`)}></span>` : ""}
   </li>`;
 }
 
@@ -235,12 +235,12 @@ function renderNav() {
     const list = core.listById(v.id);
     const kids = list ? core.childrenOf(list.id).length : 0;
     const shut = state.collapsed.has(v.id);
-    const mark = list ? html`<span class="pl-nav__dot list-hue" style="${core.colorStyle(list.id)}"></span>` : icon(v.icon, "pl-nav__icon");
+    const mark = list ? html`<span class="pl-nav__dot list-hue" ${sty(`${core.colorStyle(list.id)}`)}></span>` : icon(v.icon, "pl-nav__icon");
     const n = v.id === "done" ? "" : c[v.id] || "";
     const late = v.id === "day" && c.overdue ? html`<span class="pl-nav__late" title="${c.overdue} late">!</span>` : "";
     const key = keyOf(v.id);
     const twisty = kids ? html`<span class="pl-nav__twisty" data-twisty="${v.id}" role="button" tabindex="-1" aria-label="${shut ? "Open" : "Close"} ${v.name}" aria-expanded="${!shut}">${shut ? "▸" : "▾"}</span>` : "";
-    return html`<div class="pl-nav__row" style="--depth:${depth}" data-list=${(list) ? v.id : nothing}>
+    return html`<div class="pl-nav__row" ${sty(`--depth:${depth}`)} data-list=${(list) ? v.id : nothing}>
       <button class="pl-nav__item${v.id === "day" ? " pl-nav__item--day" : ""}" type="button" data-view="${v.id}"  aria-current=${(state.view === v.id && !state.q) ? "page" : nothing} title="${list ? core.listPath(v.id) : v.name}${key ? ` (${key})` : ""}${list ? " · right-click to edit" : ""}">${mark}<span>${v.name} ${late}</span><span class="pl-nav__count">${n}</span><span class="pl-nav__key">${key}</span></button>
       ${twisty}${list ? html`<button class="pl-nav__edit" type="button" data-edit-list="${v.id}" aria-label="Edit ${v.name}" title="Edit: name, colour, priority, place">${icon("pen")}</button>` : ""}${v.filter ? html`<button class="pl-nav__edit" type="button" data-edit-filter="${v.filter.id}" aria-label="Edit ${v.name}" title="Edit this filter">${icon("pen")}</button>` : ""}</div>`;
   };
@@ -314,7 +314,7 @@ function cardHtml(t) {
   const chips = [pri && !done ? html`<span class="pl-chip pl-pri pl-pri--${pri.cls}">${"!".repeat(t.priority)}</span>` : "",
     t.estimate_min && !done ? html`<span class="pl-chip">${minText(t.estimate_min)}</span>` : "",
     t.steps?.length ? html`<span class="pl-chip">☑ ${core.stepText(t)}</span>` : "", t.repeat ? html`<span class="pl-chip">${icon("repeat")}</span>` : ""].filter(Boolean);
-  return html`<li class="pl-card list-hue${done ? " is-done" : ""}${state.sel === t.id && !t._round ? " is-selected" : ""}" style="${core.colorStyle(t.list)}" data-key="${t.id}" ?data-round=${t._round} draggable="${!done}" title="${core.listPath(t.list)}">
+  return html`<li class="pl-card list-hue${done ? " is-done" : ""}${state.sel === t.id && !t._round ? " is-selected" : ""}" ${sty(`${core.colorStyle(t.list)}`)} data-key="${t.id}" ?data-round=${t._round} draggable="${!done}" title="${core.listPath(t.list)}">
     <button class="pl-check" data-a="done" type="button" aria-label="${done ? "Done" : "Mark as done"}" ?disabled=${t._round}>${icon("check")}</button>
     <span class="pl-card__title">${t.title}</span>${chips.length ? html`<span class="pl-meta">${chips}</span>` : ""}</li>`;
 }
@@ -342,7 +342,7 @@ function renderDetail() {
   if (!t || t.deleted_at) { d.hidden = true; fresh("", d); return; }
   const l = core.listById(t.list), onDay = core.isOnDay(t, state.today);
   d.hidden = false;
-  d.setAttribute("style", core.colorStyle(t.list));
+  d.style.cssText = core.colorStyle(t.list);
   d.classList.add("list-hue");
   const steps = t.steps || [];
   const opt = (v, txt, cur) => html`<option value="${v}" ?selected=${v === cur}>${txt}</option>`;
@@ -466,7 +466,7 @@ async function listDialog(id = null, parent = null) {
       <label class="field"><span class="field__label">Name</span><input class="input" name="name" maxlength="40" value="${l?.name || ""}" placeholder="e.g. BC Helmbloem" required></label>
       <label class="field"><span class="field__label">Inside</span><select class="select" name="parent"><option value="">— top level —</option>${parents.map(({ list: x, depth }) => opt(x.id, "  ".repeat(depth) + x.name, cur))}</select></label>
       <p class="small muted" data-shade ?hidden=${!(cur)}>Colour: a shade of its top list's colour, set there, so a whole section stays one colour family.</p>
-      <div class="field" data-colour ?hidden=${cur}><span class="field__label">Colour (lists inside get shades of it)</span><div class="pl-swatches" role="radiogroup">${HUES.map((h) => html`<label class="pl-swatch list-hue" style="--h:${h}" title="Hue ${h}"><input type="radio" name="hue" value="${h}" ?checked=${h === hue} aria-label="Colour ${h}"></label>`)}
+      <div class="field" data-colour ?hidden=${cur}><span class="field__label">Colour (lists inside get shades of it)</span><div class="pl-swatches" role="radiogroup">${HUES.map((h) => html`<label class="pl-swatch list-hue" ${sty(`--h:${h}`)} title="Hue ${h}"><input type="radio" name="hue" value="${h}" ?checked=${h === hue} aria-label="Colour ${h}"></label>`)}
         <label class="pl-swatch pl-swatch--any list-hue" title="Any hue"><input type="range" name="huefine" min="0" max="359" value="${hue}" aria-label="Any colour"></label></div></div>
       <div class="pl-detail__row">
         <label class="field"><span class="field__label">Priority</span><select class="select" name="priority">${core.PRIORITY.map((x, i) => opt(String(i), x, String(l?.priority || 0)))}</select></label>
@@ -546,7 +546,7 @@ async function filterDialog(id = null) {
     html: html`<div class="stack pl-listedit">
       <label class="field"><span class="field__label">Name</span><input class="input" name="name" maxlength="40" value="${f.name}" placeholder="e.g. BC this week" required></label>
       <div class="field"><span class="field__label">Lists (each with the lists inside; none ticked = every list)</span>
-        <div class="pl-checks">${core.listTree().map(({ list: l, depth }) => html`<label class="pl-checkrow list-hue" style="${core.colorStyle(l.id)};--depth:${depth}"><input type="checkbox" name="lists" value="${l.id}" ?checked=${f.lists.includes(l.id)}><span class="pl-nav__dot"></span>${l.name}</label>`)}</div></div>
+        <div class="pl-checks">${core.listTree().map(({ list: l, depth }) => html`<label class="pl-checkrow list-hue" ${sty(`${core.colorStyle(l.id)};--depth:${depth}`)}><input type="checkbox" name="lists" value="${l.id}" ?checked=${f.lists.includes(l.id)}><span class="pl-nav__dot"></span>${l.name}</label>`)}</div></div>
       <div class="pl-detail__row">
         <label class="field"><span class="field__label">Priority at least</span><select class="select" name="minPriority">${core.PRIORITY.map((x, i) => opt(String(i), i ? x : "Any", String(f.minPriority)))}</select></label>
         <label class="field"><span class="field__label">When</span><select class="select" name="when">${Object.entries(core.WHEN).map(([k, x]) => opt(k, x, f.when))}</select></label>
@@ -658,7 +658,7 @@ function download(name, text, type) {
 const KEYS = [["N or /", "Add a task"], ["0 – 9", "My Day, then each list"], ["W", "The week: drag tasks onto days"], ["↑ ↓ or J K", "Select a task"], ["Enter", "Open its details"], ["F2", "Rename in the list"], ["X or Space", "Done / not done"], ["T", "Add to or remove from My Day"], ["P · Shift+P", "Later: tomorrow · next week"], ["[ ]", "Progress −10% · +10%"], ["R", "Repeat: none, day, weekday, week, month"], ["!", "Priority: none, low, medium, high"], ["F", "Search all lists"], ["Alt+↑ ↓", "Move up or down"], ["Delete", "Move to the bin (in the bin: delete for good)"], ["U", "Restore from the bin"], ["Ctrl+Z · Ctrl+Y", "Undo · redo"], ["Esc", "Close the details"], ["?", "This list"]];
 const QUICK = [["#vault", "list, by the start of its name (#mil, #pv, #eng, #bc, #mono, #shop…)"], ["!1 · !2 · !3", "priority high · medium · low"], ["today · tomorrow · fri · 2026-12-24", "due date (today also puts it on My Day)"], ["every day · weekdays · weekly · monthly · every 2 weeks", "repeat"], ["~30m · ~1h30m", "estimate"]];
 const showKeys = () => ask({ title: "Keyboard and quick add", ok: "Close", cancel: "", wide: true, html: html`<dl class="pl-keys">${KEYS.map(([k, v]) => html`<dt><kbd class="kbd">${k}</kbd></dt><dd>${v}</dd>`)}</dl>
-  <h3 class="small" style="margin-top:1rem">Quick add understands</h3><dl class="pl-keys">${QUICK.map(([k, v]) => html`<dt><code>${k}</code></dt><dd>${v}</dd>`)}</dl>` });
+  <h3 class="small" ${sty("margin-top:1rem")}>Quick add understands</h3><dl class="pl-keys">${QUICK.map(([k, v]) => html`<dt><code>${k}</code></dt><dd>${v}</dd>`)}</dl>` });
 async function menuAction(act) {
   $("more-menu").hidden = true;
   $("menu-btn").setAttribute("aria-expanded", "false");
