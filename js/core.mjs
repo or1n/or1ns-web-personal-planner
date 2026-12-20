@@ -97,32 +97,9 @@ export function cleanLists(lists) {
   return out.length ? out : DEFAULT_LISTS.map((x) => ({ ...x }));
 }
 
-// ---------- dates (local calendar days as "YYYY-MM-DD") ----------
-const pad = (n) => String(n).padStart(2, "0");
-export const isoDay = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-export const parseDay = (s) => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
-export const addDays = (s, n) => { const d = parseDay(s); d.setDate(d.getDate() + n); return isoDay(d); };
-export const addMonths = (s, n) => {
-  const d = parseDay(s), day = d.getDate();
-  d.setDate(1); d.setMonth(d.getMonth() + n);
-  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
-  return isoDay(d);
-};
-export const weekday = (s) => parseDay(s).getDay(); // 0 = Sunday
-
-/** The next date a repeating task is due after `from`. */
-export function nextDue(repeat, from) {
-  if (!repeat) return null;
-  const n = Math.max(1, repeat.n || 1);
-  if (repeat.every === "day") return addDays(from, n);
-  if (repeat.every === "week") return addDays(from, 7 * n);
-  if (repeat.every === "month") return addMonths(from, n);
-  if (repeat.every === "weekdays") { let d = addDays(from, 1); while ([0, 6].includes(weekday(d))) d = addDays(d, 1); return d; }
-  return null;
-}
-
-export const REPEAT_LABEL = { day: "Every day", week: "Every week", month: "Every month", weekdays: "Every weekday" };
-export const repeatText = (r) => (!r ? "" : r.n > 1 ? `Every ${r.n} ${r.every === "day" ? "days" : r.every === "week" ? "weeks" : "months"}` : REPEAT_LABEL[r.every] || "");
+import { addDays, isoDay, nextDue, weekday } from "./dates.mjs";
+export * from "./dates.mjs";
+export * from "./ics.mjs";
 
 // ---------- creating and changing tasks (each returns a new object; nothing is changed in place) ----------
 let seq = 0;
@@ -140,7 +117,7 @@ export function newTask(fields = {}, { now = new Date(), today = isoDay(now) } =
   };
 }
 
-const touch = (t, patch, now = new Date()) => ({ ...t, ...patch, updated: now.toISOString() });
+export const touch = (t, patch, now = new Date()) => ({ ...t, ...patch, updated: now.toISOString() });
 
 /** Finish a task. A repeating one logs the round and moves to its next date with progress back at 0. */
 export function complete(t, { now = new Date(), today = isoDay(now), actual = null } = {}) {
@@ -360,158 +337,8 @@ export function dayProgress(tasks, today) {
   return { open, done, total, pct: total ? Math.round(((done + partial) / total) * 100) : 0 };
 }
 
-// ---------- quick add: "Buy paint #creative tomorrow every week ~30m" ----------
-const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
-/** "#vault", "#pv", "#bc", "#mil": the list whose id, name or a word of it starts with the key (exact matches win). */
-export function findList(key) {
-  const k = key.toLowerCase().replace(/[^a-z0-9]/g, "");
-  if (!k) return null;
-  const flat = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const words = (l) => [l.id, l.name, l.short].filter(Boolean).flatMap((s) => String(s).toLowerCase().split(/[^a-z0-9]+/)).filter(Boolean);
-  return LISTS.find((l) => flat(l.id) === k || flat(l.name) === k || flat(l.short) === k)
-    || LISTS.find((l) => flat(l.name).startsWith(k) || flat(l.short).startsWith(k) || flat(l.id).startsWith(k))
-    || LISTS.find((l) => words(l).some((w) => w.startsWith(k))) || null;
-}
-export function parseQuick(text, { today = isoDay(), list = null } = {}) {
-  let s = ` ${String(text || "")} `;
-  const out = {};
-  const take = (re, fn) => { s = s.replace(re, (...m) => { fn(...m); return " "; }); };
-  // priority like Todoist: !1 high, !2 medium, !3 low (or !high, !med, !low)
-  take(/\s!(1|2|3|high|hi|med|medium|low)(?=\s)/i, (_, p) => { out.priority = { 1: 3, high: 3, hi: 3, 2: 2, med: 2, medium: 2, 3: 1, low: 1 }[p.toLowerCase()]; });
-  // "#list" only counts when it names a list; otherwise it stays part of the title
-  s = s.replace(/\s#([\w-]+)/i, (m, k) => {
-    const l = findList(k);
-    if (!l) return m;
-    out.list = l.id;
-    return " ";
-  });
-  const keep = [];
-  s = s.replace(/#[\w-]+/g, (m) => { keep.push(m); return `\u0000${keep.length - 1}\u0000`; });
-  take(/\s(?:every\s+day|daily)(?=\s)/i, () => { out.repeat = { every: "day", n: 1 }; });
-  take(/\s(?:every\s+weekday|weekdays)(?=\s)/i, () => { out.repeat = { every: "weekdays", n: 1 }; });
-  take(/\s(?:every\s+week|weekly)(?=\s)/i, () => { out.repeat = { every: "week", n: 1 }; });
-  take(/\s(?:every\s+month|monthly)(?=\s)/i, () => { out.repeat = { every: "month", n: 1 }; });
-  take(/\severy\s+(\d+)\s+(day|week|month)s?(?=\s)/i, (_, n, u) => { out.repeat = { every: u.toLowerCase(), n: Number(n) }; });
-  take(/\s~(?:(\d+)h)?(?:(\d+)m)?(?=\s)/i, (m, h, mi) => { if (h || mi) out.estimate_min = Number(h || 0) * 60 + Number(mi || 0); });
-  take(/\s(today|tod)(?=\s)/i, () => { out.due = today; out.day = today; });
-  take(/\s(tomorrow|tmr|tom)(?=\s)/i, () => { out.due = addDays(today, 1); });
-  take(/\s(next\s+week)(?=\s)/i, () => { out.due = addDays(today, 7); });
-  take(/\s(\d{4}-\d{2}-\d{2})(?=\s)/, (_, d) => { out.due = d; });
-  take(/\s(mon|tue|wed|thu|fri|sat|sun)[a-z]*(?=\s)/i, (_, d) => {
-    let x = addDays(today, 1);
-    while (DAYS[weekday(x)] !== d.toLowerCase()) x = addDays(x, 1);
-    out.due = x;
-  });
-  out.title = s.replace(/\u0000(\d+)\u0000/g, (_, i) => keep[i]).replace(/\s+/g, " ").trim();
-  if (!out.list && list && listById(list)) out.list = list;
-  return out;
-}
+export * from "./quick.mjs";
 
-// ---------- export to a calendar (.ics): Google Calendar, Proton Calendar, Outlook, Apple ----------
-const icsText = (s) => String(s || "").replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\r?\n/g, "\\n");
-export function toICS(tasks, { name = "Planner", now = new Date() } = {}) {
-  const stamp = now.toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
-  const rule = { day: "DAILY", week: "WEEKLY", month: "MONTHLY" };
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//web-apps//planner//EN", "CALSCALE:GREGORIAN", `X-WR-CALNAME:${icsText(name)}`];
-  for (const t of tasks) {
-    if (!isOpen(t) || !t.due) continue;
-    const d = t.due.replace(/-/g, "");
-    lines.push("BEGIN:VEVENT", `UID:${t.id}@planner.local`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${d}`, `DTEND;VALUE=DATE:${addDays(t.due, 1).replace(/-/g, "")}`,
-      `SUMMARY:${icsText(t.title)}`, `CATEGORIES:${icsText(listPath(t.list) || t.list)}`);
-    if (t.notes) lines.push(`DESCRIPTION:${icsText(t.notes)}`);
-    if (t.repeat) lines.push(t.repeat.every === "weekdays" ? "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR" : `RRULE:FREQ=${rule[t.repeat.every]};INTERVAL=${t.repeat.n || 1}`);
-    lines.push("END:VEVENT");
-  }
-  lines.push("END:VCALENDAR");
-  return lines.join("\r\n") + "\r\n";
-}
-
-// ---------- reading a calendar (.ics), e.g. Proton Calendar's share link ----------
-// Events come out as { uid, title, start: "YYYY-MM-DD", time: "HH:MM" | null, endTime, end, location, notes, allDay }.
-// Times are shown in this computer's time zone (UTC "Z" times are converted; TZID times are taken as written,
-// which is right when the calendar and this PC share a zone). Repeats (RRULE: daily, weekly with BYDAY, monthly,
-// yearly, with INTERVAL, COUNT, UNTIL and EXDATE) are expanded inside the window you ask for.
-const unescapeICS = (s) => s.replace(/\\n/gi, "\n").replace(/\\([,;\\])/g, "$1");
-function icsWhen(prop) {
-  if (!prop) return null;
-  const v = prop.value.trim();
-  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(v);
-  if (!m) return null;
-  if (!m[4]) return { day: `${m[1]}-${m[2]}-${m[3]}`, time: null };
-  if (m[7]) { const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5])); return { day: isoDay(d), time: `${pad(d.getHours())}:${pad(d.getMinutes())}` }; }
-  return { day: `${m[1]}-${m[2]}-${m[3]}`, time: `${m[4]}:${m[5]}` };
-}
-export function parseICS(text) {
-  const lines = String(text || "").replace(/\r\n[ \t]/g, "").replace(/\n[ \t]/g, "").split(/\r?\n/);
-  const out = [];
-  let ev = null;
-  for (const line of lines) {
-    if (line === "BEGIN:VEVENT") { ev = {}; continue; }
-    if (line === "END:VEVENT") { if (ev) out.push(ev); ev = null; continue; }
-    if (!ev) continue;
-    const i = line.indexOf(":");
-    if (i < 0) continue;
-    const [name, ...params] = line.slice(0, i).split(";");
-    const key = name.toUpperCase(), value = line.slice(i + 1);
-    if (key === "EXDATE") (ev.EXDATE ||= []).push(...value.split(","));
-    else ev[key] = { value, params };
-  }
-  return out.map((e) => {
-    const s = icsWhen(e.DTSTART), en = icsWhen(e.DTEND);
-    if (!s) return null;
-    // an all-day DTEND is exclusive: a one-day event ends the next day
-    const end = en ? (en.time ? en.day : addDays(en.day, -1)) : s.day;
-    return { uid: e.UID?.value || `${s.day}-${e.SUMMARY?.value || ""}`, title: unescapeICS(e.SUMMARY?.value || "(no title)").slice(0, 300),
-      start: s.day, time: s.time, end: end < s.day ? s.day : end, endTime: en?.time || null, allDay: !s.time,
-      location: e.LOCATION ? unescapeICS(e.LOCATION.value).slice(0, 200) : "", notes: e.DESCRIPTION ? unescapeICS(e.DESCRIPTION.value).slice(0, 2000) : "",
-      rrule: e.RRULE?.value || null, exdates: (e.EXDATE || []).map((x) => icsWhen({ value: x })?.day).filter(Boolean),
-      status: e.STATUS?.value || "" };
-  }).filter((e) => e && e.status.toUpperCase() !== "CANCELLED");
-}
-/** Every event day between from and to, repeats expanded (max 400 per series). */
-export function expandEvents(events, from, to) {
-  const out = [];
-  for (const e of events) {
-    if (!e.rrule) { if (e.end >= from && e.start <= to) out.push(e); continue; }
-    const r = Object.fromEntries(e.rrule.split(";").map((p) => p.split("=")).map(([k, v]) => [k.toUpperCase(), v]));
-    const every = Math.max(1, Number(r.INTERVAL) || 1), until = r.UNTIL ? icsWhen({ value: r.UNTIL })?.day : null, count = Number(r.COUNT) || 0;
-    const DAYS2 = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
-    const byday = r.BYDAY ? r.BYDAY.split(",").map((x) => DAYS2.indexOf(x.slice(-2))).filter((x) => x >= 0) : null;
-    let n = 0, d = e.start, guard = 0;
-    const len = Math.round((+parseDay(e.end) - +parseDay(e.start)) / 864e5);
-    const emit = (day) => { n++; if (!e.exdates.includes(day) && day <= to && addDays(day, len) >= from) out.push({ ...e, uid: `${e.uid}@${day}`, series: e.uid, start: day, end: addDays(day, len) }); };
-    while (guard++ < 2000 && n < 400 && d <= to && (!until || d <= until) && (!count || n < count)) {
-      if (r.FREQ === "WEEKLY" && byday) {
-        const wk = weekStart(d);
-        for (let i = 0; i < 7; i++) { const x = addDays(wk, i); if (x >= e.start && byday.includes(weekday(x)) && x <= to && (!until || x <= until) && (!count || n < count)) emit(x); }
-        d = addDays(wk, 7 * every);
-        continue;
-      }
-      emit(d);
-      d = r.FREQ === "DAILY" ? addDays(d, every) : r.FREQ === "WEEKLY" ? addDays(d, 7 * every) : r.FREQ === "MONTHLY" ? addMonths(d, every) : r.FREQ === "YEARLY" ? addMonths(d, 12 * every) : "9999-12-31";
-    }
-  }
-  return out.sort((a, b) => a.start.localeCompare(b.start) || (a.time || "").localeCompare(b.time || ""));
-}
-/** A task made from a calendar event; ext links it back, so a later sync can update it. */
-export function taskFromEvent(e, list, { now = new Date() } = {}) {
-  const when = e.time ? `${e.time}${e.endTime ? `–${e.endTime}` : ""}` : "";
-  const t = newTask({ title: e.title, list, due: e.start, notes: [when && `Time: ${when}`, e.location && `Where: ${e.location}`, e.notes].filter(Boolean).join("\n") }, { now });
-  return { ...t, repeat: null, ext: { src: "calendar", uid: e.uid, start: e.start, time: e.time || null } };
-}
-/** Apply calendar changes to tasks made from it: new title or date. Returns [tasks, changed count]. */
-export function syncFromEvents(tasks, events, { now = new Date() } = {}) {
-  const byUid = new Map(events.map((e) => [e.uid, e]));
-  let changed = 0;
-  const out = tasks.map((t) => {
-    const e = t.ext?.src === "calendar" ? byUid.get(t.ext.uid) : null;
-    if (!e || t.done_at || t.deleted_at) return t;
-    if (e.title === t.title && e.start === t.ext.start && (e.time || null) === t.ext.time) return t;
-    changed++;
-    return touch(t, { title: e.title, due: t.due === t.ext.start ? e.start : t.due, ext: { ...t.ext, start: e.start, time: e.time || null } }, now);
-  });
-  return [out, changed];
-}
 
 /** Check and repair a task from a file or another device; unknown fields are dropped. */
 export function cleanTask(t, i = 0) {
