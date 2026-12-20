@@ -13,6 +13,8 @@ import { mkdir, writeFile, appendFile, readFile, rename } from "node:fs/promises
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { send, readJson, serveFile, guard, isSharedAsset } from "../../shared/node/http.mjs";
+import { createRouteTable } from "../../shared/node/route-table.mjs";
+import { s as sc } from "../../shared/node/schema.mjs";
 import { serveAppFile } from "../../shared/node/asset-links.mjs";
 import { writeAtomic, readJsonFile } from "../../shared/node/files.mjs";
 import { lookup } from "node:dns/promises";
@@ -119,71 +121,73 @@ async function calendarEvents(id, { force = false } = {}) {
   return v;
 }
 
-async function api(req, res, url) {
-  const { pathname: p } = url;
-  const q = (k) => url.searchParams.get(k);
+// C12: Planner's API on a route table (same answers and status codes as the old if-chain; the table reads and shape-checks the body)
+const OBJ = (/** @type {string[]} */ fields) => sc.object(Object.fromEntries(fields.map((k) => [k, sc.optional(sc.any())])));
+const qOf = (/** @type {any} */ c) => (/** @type {string} */ k) => c.url.searchParams.get(k);
+const settingsRoute = async (/** @type {any} */ req, /** @type {any} */ res, /** @type {any} */ c) => {
+  const q = qOf(c);
+  const db = await readProfiles();
+  const b = req.method === "POST" ? c.body : null;
+  const id = b ? b.profile : q("profile");
+  if (!db.profiles.some((x) => x.id === id)) return send(res, 400, { error: "Pick a profile first" });
+  const set = await readSettings(id);
+  if (b) {
+    if ("calendarUrl" in b) {
+      const u = str(b.calendarUrl, 2000).trim();
+      await secrets.set(pdir(id), "calendarUrl", u ? await checkCalendarUrl(u) : null);
+      calCache.delete(id);
+      if (u) await calendarEvents(id, { force: true });
+    }
+    if (typeof b.calendarList === "string") set.calendarList = b.calendarList.slice(0, 40);
+    if (typeof b.autoImport === "boolean") set.autoImport = b.autoImport;
+    if (b.feed === "new") await secrets.set(pdir(id), "feedToken", randomBytes(24).toString("base64url"));
+    if (b.feed === "off") await secrets.set(pdir(id), "feedToken", null);
+    await writeAtomic(settingsFile(id), json(set));
+  }
+  const cal = await secrets.get(pdir(id), "calendarUrl"), feed = await secrets.get(pdir(id), "feedToken");
+  return send(res, 200, {
+    calendar: { linked: !!cal, host: cal ? new URL(cal).host : null, list: set.calendarList, autoImport: set.autoImport },
+    feed: feed ? `/api/feed/${feed}.ics` : null,
+  });
+};
 
-  if (req.method === "GET" && p === "/api/state") {
+export const apiRoutes = createRouteTable()
+  .add({ method: "GET", path: "/api/state", summary: "The profiles and the chosen profile's lists, filters and tasks.", handler: async (req, res, c) => {
+    const q = qOf(c);
     const db = await readProfiles();
     const prof = db.profiles.find((x) => x.id === q("profile")) || db.profiles.find((x) => x.id === db.active) || db.profiles[0] || null;
     const data = prof ? await readData(prof.id) : { lists: cleanLists(null), filters: cleanFilters(undefined), tasks: [] };
     return send(res, 200, { profiles: db.profiles, profile: prof?.id || null, ...data });
-  }
-
-  if (req.method === "POST" && p === "/api/tasks") {
+  } })
+  .add({ method: "POST", path: "/api/tasks", limit: 4 * 1024 * 1024, body: OBJ(["profile", "tasks"]), summary: "Save the whole task list of a profile (every task is checked, 30 days of trash kept).", handler: async (req, res, c) => {
     // the page sends the whole list (small), the server checks every task, keeps 30 days of trash and logs what changed
-    const body = await readJson(req);
+    const body = c.body;
     const db = await readProfiles();
     if (!db.profiles.some((x) => x.id === body.profile)) return send(res, 400, { error: "Pick or create a profile first" });
     if (!Array.isArray(body.tasks)) return send(res, 400, { error: "Bad task list" });
     return send(res, 200, await writeData(body.profile, body));
-  }
-
-  if (p === "/api/settings") {
-    const db = await readProfiles();
-    const b = req.method === "POST" ? await readJson(req) : null;
-    const id = b ? b.profile : q("profile");
-    if (!db.profiles.some((x) => x.id === id)) return send(res, 400, { error: "Pick a profile first" });
-    const set = await readSettings(id);
-    if (b) {
-      if ("calendarUrl" in b) {
-        const u = str(b.calendarUrl, 2000).trim();
-        await secrets.set(pdir(id), "calendarUrl", u ? await checkCalendarUrl(u) : null);
-        calCache.delete(id);
-        if (u) await calendarEvents(id, { force: true });
-      }
-      if (typeof b.calendarList === "string") set.calendarList = b.calendarList.slice(0, 40);
-      if (typeof b.autoImport === "boolean") set.autoImport = b.autoImport;
-      if (b.feed === "new") await secrets.set(pdir(id), "feedToken", randomBytes(24).toString("base64url"));
-      if (b.feed === "off") await secrets.set(pdir(id), "feedToken", null);
-      await writeAtomic(settingsFile(id), json(set));
-    }
-    const cal = await secrets.get(pdir(id), "calendarUrl"), feed = await secrets.get(pdir(id), "feedToken");
-    return send(res, 200, {
-      calendar: { linked: !!cal, host: cal ? new URL(cal).host : null, list: set.calendarList, autoImport: set.autoImport },
-      feed: feed ? `/api/feed/${feed}.ics` : null,
-    });
-  }
-
-  if (req.method === "GET" && p === "/api/calendar/events") {
+  } })
+  .add({ method: "GET", path: "/api/settings", summary: "A profile's calendar link state and feed link.", handler: settingsRoute })
+  .add({ method: "POST", path: "/api/settings", body: OBJ(["profile", "calendarUrl", "calendarList", "autoImport", "feed"]), summary: "Change a profile's calendar link, list, auto-import or feed link.", handler: settingsRoute })
+  .add({ method: "GET", path: "/api/calendar/events", summary: "The linked calendar's events (?profile=, force=1 refetches).", handler: async (req, res, c) => {
+    const q = qOf(c);
     const id = q("profile");
     if (!/^[a-z0-9-]+$/.test(id || "")) return send(res, 400, { error: "Bad profile" });
-    const c = await calendarEvents(id, { force: q("force") === "1" });
-    return send(res, 200, { linked: c.linked, fetched: c.fetched || null, events: c.events });
-  }
-
-  if (req.method === "GET" && p === "/api/events") {
+    const cal = await calendarEvents(id, { force: q("force") === "1" });
+    return send(res, 200, { linked: cal.linked, fetched: cal.fetched || null, events: cal.events });
+  } })
+  .add({ method: "GET", path: "/api/events", summary: "The profile's change log, newest first (?profile=, limit up to 1000).", handler: async (req, res, c) => {
+    const q = qOf(c);
     const id = q("profile");
     if (!/^[a-z0-9-]+$/.test(id || "")) return send(res, 400, { error: "Bad profile" });
     const text = await readFile(eventsFile(id), "utf8").catch(() => "");
     const lines = text.trim().split("\n").filter(Boolean).slice(-Math.min(1000, Number(q("limit")) || 200));
     return send(res, 200, { events: lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean).reverse() });
-  }
-
-  if (req.method === "GET" && /^\/api\/feed\/[\w-]{20,}\.ics$/.test(p)) {
+  } })
+  .add({ method: "GET", path: "/api/feed/:token([\\w-]{20,}).ics", summary: "A secret calendar feed link (.ics) of a profile's open tasks.", handler: async (req, res, c) => {
     // a secret link a calendar app can subscribe to (Proton: Add calendar → From URL). It must be reachable by the
     // calendar's servers, so it only works once Planner is hosted; on this PC it serves downloads and tests.
-    const token = p.slice("/api/feed/".length, -4);
+    const token = c.params.token;
     const db = await readProfiles();
     for (const prof of db.profiles) {
       if ((await secrets.get(pdir(prof.id), "feedToken")) !== token) continue;
@@ -191,19 +195,18 @@ async function api(req, res, url) {
       return res.end(toICS(await readTasks(prof.id), { name: `Planner · ${prof.name}` }));
     }
     return send(res, 404, { error: "Not found" });
-  }
-
-  if (req.method === "GET" && p === "/api/calendar.ics") {
+  } })
+  .add({ method: "GET", path: "/api/calendar.ics", summary: "Every open task with a date as a calendar file to import.", handler: async (req, res, c) => {
     // every open task with a date, for Google Calendar, Proton Calendar, Outlook or Apple Calendar (import the file)
+    const q = qOf(c);
     const db = await readProfiles();
     const prof = db.profiles.find((x) => x.id === q("profile")) || db.profiles.find((x) => x.id === db.active);
     if (!prof) return send(res, 404, { error: "No profile" });
     res.writeHead(200, { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": `attachment; filename="planner-${prof.id}.ics"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
     return res.end(toICS(await readTasks(prof.id), { name: `Planner · ${prof.name}` }));
-  }
-
-  if (req.method === "POST" && p === "/api/profiles") {
-    const body = await readJson(req);
+  } })
+  .add({ method: "POST", path: "/api/profiles", body: OBJ(["action", "id", "name"]), summary: "Create, rename, select or delete a profile ({ action, id, name }).", handler: async (req, res, c) => {
+    const body = c.body;
     const db = await readProfiles();
     const find = (id) => db.profiles.find((x) => x.id === id);
     if (body.action === "create" || body.action === "rename") {
@@ -233,10 +236,9 @@ async function api(req, res, url) {
     } else return send(res, 400, { error: "Unknown action" });
     await writeAtomic(PROFILES, json(db));
     return send(res, 200, { ok: true, profiles: db.profiles, active: db.active });
-  }
-
-  if (req.method === "POST" && p === "/api/avatar") {
-    const body = await readJson(req);
+  } })
+  .add({ method: "POST", path: "/api/avatar", limit: 2.5 * 1024 * 1024, body: OBJ(["id", "dataUrl"]), summary: "Set a profile's picture ({ id, dataUrl }: PNG, JPG, WebP or GIF up to 1.5 MB).", handler: async (req, res, c) => {
+    const body = c.body;
     const db = await readProfiles();
     const x = db.profiles.find((y) => y.id === body.id);
     if (!x) return send(res, 404, { error: "No such profile" });
@@ -250,12 +252,16 @@ async function api(req, res, url) {
     x.avatar = `${file}?v=${Date.now().toString(36)}`;
     await writeAtomic(PROFILES, json(db));
     return send(res, 200, { ok: true, avatar: x.avatar });
-  }
-  if (req.method === "GET" && p.startsWith("/api/avatar/")) {
-    const [id, file] = p.slice("/api/avatar/".length).split("/");
+  } })
+  .add({ method: "GET", path: "/api/avatar/:id/:file", summary: "A profile picture.", handler: async (req, res, c) => {
+    const { id, file } = c.params;
     if (!/^[a-z0-9-]+$/.test(id) || !/^avatar\.(png|jpg|webp|gif)$/.test(file || "")) return send(res, 404, { error: "Not found" });
     return await serveFile(res, join(PDIR, id), file);
-  }
+  } });
+
+/** Answers every /api/ request: a route of the table, or 404. */
+async function api(req, res, url) {
+  if (await apiRoutes.dispatch(req, res, url.pathname, { send: (_q, r, st, b) => send(r, st, b), url })) return;
   return send(res, 404, { error: "Not found" });
 }
 
