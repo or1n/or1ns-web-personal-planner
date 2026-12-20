@@ -4,6 +4,7 @@
 import * as core from "./core.mjs";
 import { initTheme } from "/shared/js/ui.mjs";
 import { html, svg, nothing, fresh, sty } from "/shared/js/view.mjs";
+import { startLoad } from "/shared/js/loader.mjs";
 import { initTooltips } from "/shared/js/tooltip.mjs";
 import { toast, initFeedback } from "/shared/js/feedback.mjs";
 import { ask } from "/shared/js/dialog.mjs";
@@ -981,13 +982,16 @@ function bindExtras() {
 // ---------- start ----------
 bind();
 bindExtras();
+const bootLoad = startLoad({ label: "Planner" }); bootLoad.step("Reading your tasks and lists", 0, 1, "Server: reading your saved planner");
 try {
   await load(new URLSearchParams(location.search).get("profile") || undefined);   // ?profile=<id> opens that person without changing who is active
+  bootLoad.done();
   renderProfile();
   render();
   $("list").focus();
   await loadSettings();
   await loadEvents();
 } catch (e) {
+  bootLoad.fail(e);
   toast(`Could not load: ${e.message}`, { tone: "bad" });
 }
