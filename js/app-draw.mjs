@@ -175,7 +175,7 @@ export function render() { renderNav(); renderList(); renderDetail(); }
 export function select(id, { focus = false } = {}) {
   state.sel = id;
   state.editing = null;
-  $("list").querySelectorAll(".pl-task").forEach((r) => { const on = r.dataset.key === id; r.classList.toggle("is-selected", on); r.setAttribute("aria-selected", on); });
+  $("list").querySelectorAll(".pl-task").forEach((r) => { const on = r.dataset.key === id; r.classList.toggle("is-selected", on); r.setAttribute("aria-current", on); });
   $("list").querySelector(".is-selected")?.scrollIntoView({ block: "nearest" });
   if (state.view === "week") renderWeek();
   renderDetail();

@@ -128,7 +128,7 @@
 .pl-task.is-dragging { opacity: 0.5; }
 .pl-task__progress { position: absolute; left: 0; bottom: 0; height: 2px; background: var(--accent); pointer-events: none; }
 
-.pl-check { width: 22px; height: 22px; justify-self: center; display: grid; place-items: center; padding: 0; border: 2px solid var(--c, var(--muted)); background: none; color: transparent; cursor: pointer; transition: background-color var(--dur-hover) var(--ease); }
+.pl-check { width: 24px; height: 24px; justify-self: center; display: grid; place-items: center; padding: 0; border: 2px solid var(--c, var(--muted)); background: none; color: transparent; cursor: pointer; transition: background-color var(--dur-hover) var(--ease); }
 .pl-check:hover { background: color-mix(in srgb, var(--c, var(--accent)) 25%, transparent); color: var(--fg); }
 .pl-check svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .pl-task.is-done .pl-check { background: var(--c, var(--accent)); color: var(--bg); }
@@ -140,9 +140,9 @@
 .pl-task__edit { flex: 1; min-width: 0; height: 30px; padding: 0 var(--space-2); font: inherit; color: var(--fg); background: var(--bg); border: var(--border-w) solid var(--accent); outline: none; }
 .pl-meta { display: flex; align-items: center; gap: var(--space-1); white-space: nowrap; }
 .pl-chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px; font-size: var(--text-xs); color: var(--muted); border: var(--border-w) solid var(--border); background: var(--panel); font-variant-numeric: tabular-nums; }
-.pl-chip--list { color: var(--c); border-color: color-mix(in srgb, var(--c) 45%, transparent); }
-.pl-chip--today { color: var(--today); border-color: color-mix(in srgb, var(--today) 50%, transparent); }
-.pl-chip--late { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
+.pl-chip--list { color: color-mix(in srgb, var(--c) 55%, var(--fg)); border-color: color-mix(in srgb, var(--c) 45%, transparent); }
+.pl-chip--today { color: color-mix(in srgb, var(--today) 55%, var(--fg)); border-color: color-mix(in srgb, var(--today) 50%, transparent); }
+.pl-chip--late { color: color-mix(in srgb, var(--bad) 55%, var(--fg)); border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
 .pl-chip--pct { color: var(--accent); }
 .pl-chip--time { color: var(--accent); font-variant-numeric: tabular-nums; }
 .pl-chip--over { color: var(--bad); }

@@ -155,7 +155,7 @@ export function rowHtml(t, { compact = false } = {}) {
   const title = state.editing === t.id
     ? html`<input class="pl-task__edit" data-edit value="${t.title}" maxlength="300" aria-label="Task name">`
     : html`<span class="pl-task__title">${t.title}</span>`;
-  return html`<li class="pl-task list-hue${done ? " is-done" : ""}${state.sel === t.id && !compact ? " is-selected" : ""}" ${sty(`${core.colorStyle(t.list)}`)} data-key="${t.id}" role="option" aria-selected="${state.sel === t.id}" draggable="${!compact && !inTrash}">
+  return html`<li class="pl-task list-hue${done ? " is-done" : ""}${state.sel === t.id && !compact ? " is-selected" : ""}" ${sty(`${core.colorStyle(t.list)}`)} data-key="${t.id}" aria-current="${state.sel === t.id}" draggable="${!compact && !inTrash}">
     <button class="pl-check" data-a="done" type="button" title="${done ? "Not done yet" : t.repeat ? "Done for this time (X)" : "Done (X)"}" aria-label="${done ? "Mark as not done" : "Mark as done"}" ?disabled=${inTrash}>${icon("check")}</button>
     <div class="pl-task__main">${title}</div>
     <div class="pl-meta">${chips}</div>
