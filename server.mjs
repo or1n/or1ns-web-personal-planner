@@ -42,11 +42,8 @@ const json = (v) => JSON.stringify(v, null, 2) + "\n";
 async function readProfiles() {
   let db = await readJsonFile(PROFILES, null);
   if (!db) {
-    // first start: one profile for Orin
-    db = { active: "orin", profiles: [{ id: "orin", name: "Orin", avatar: null, created: new Date().toISOString() }] };
-    await mkdir(join(PDIR, "orin"), { recursive: true });
-    await writeAtomic(tasksFile("orin"), json({ v: 2, lists: cleanLists(null), tasks: [] }));
-    await writeAtomic(PROFILES, json(db));
+    // first start (a fresh clone has no data): only the shipped example profile jane-doe, added below; your own profile is made in the app
+    db = { active: "jane-doe", profiles: [] };
   }
   db.profiles ||= [];
   // The example profile (a made-up person) is added once, so there is always something to look at and to photograph.
