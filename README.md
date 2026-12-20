@@ -27,6 +27,8 @@ All screenshots use the built-in example profile "jane-doe": made-up lists and t
 
 **Stack.** Front end: plain ES modules drawn with lit-html (Trusted Types and a strict CSP), flat non-pixel theme. Back end: the Personal suite server (Node 26, `node:http`) on port 8780, saving to local JSON files. Secrets are encrypted with AES-256-GCM.
 
+**Coding methods.** Plain ES modules with lit-html under Trusted Types, one versioned JSON file per profile, the shared guard and a per-app write header; the demo profile is built in.
+
 <!-- showcase:end -->
 
 Nested lists, a day plan, a week view, checklists and saved filters, per person. Runs on this PC; the data stays here.
