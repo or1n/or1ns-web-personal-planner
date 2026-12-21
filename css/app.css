@@ -1,7 +1,7 @@
 /* Planner: only what is specific to this app; everything else comes from /shared/design.
    Colours: calm ink and teal with a warm gold for "today", its own palette over the shared tokens.
    Each list has a hue (--h, set per list from js/core.mjs) used for its dot and chip only. */
-:root { --frame-max: 1500px; --row-h: 44px; --radius: 4px; }   /* softer corners than the shared default, via its token */
+:root { --row-h: 44px; --radius: 4px; }   /* softer corners than the shared default, via its token */
 /* base colours come from the shared Personal theme (themes/personal.css); only the meaning colours below are the Planner's own */
 :root[data-theme="dark"] { --today: #f3c969; --l: 62%; --s: 55%; }
 :root[data-theme="light"] { --today: #b07d10; --l: 42%; --s: 60%; }
@@ -105,7 +105,7 @@
 .pl-card.is-dragging { opacity: 0.4; }
 .pl-free { margin-top: var(--space-4); padding: var(--space-2); background: var(--panel); border: var(--border-w) solid var(--border); }
 .pl-free__list { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
-@media (max-width: 1100px) { .pl-week { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
+@container page (max-width: 1100px) { .pl-week { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); } }
 
 .pl-main { min-width: 0; padding: var(--space-3) var(--space-4) var(--space-5); background: var(--panel); border: var(--border-w) solid var(--border); min-height: 60vh; }
 .pl-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-3); padding-bottom: var(--space-3); }
@@ -198,7 +198,7 @@
 .pl-steps-howto { margin: 0; padding-left: 1.2rem; display: grid; gap: 4px; }
 
 
-@media (max-width: 1180px) {
+@container page (max-width: 1180px) {
   .pl { grid-template-columns: 210px minmax(0, 1fr); }
   .pl-detail { grid-column: 1 / -1; position: static; width: auto; max-height: none; }
 }
@@ -206,6 +206,9 @@
   .topbar { grid-template-columns: 1fr auto; }
   .quick { grid-column: 1 / -1; order: 3; max-width: none; }
   .quick__hint, .quick .kbd { display: none; }
+}
+/* the page content is narrower than the window when the menu sits at the side: size by the page container, not the window */
+@container page (max-width: 40rem) {
   .pl { grid-template-columns: 1fr; }
   .pl-nav { position: static; grid-auto-flow: column; grid-auto-columns: max-content; overflow-x: auto; }
   .pl-nav__sep, .pl-nav__key { display: none; }

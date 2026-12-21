@@ -1,0 +1,102 @@
+{
+  "title": "Planner: how it works",
+  "subtitle": "Served by the Personal suite on 127.0.0.1:8780; data stays on this PC",
+  "alt": "Planner: how it works",
+  "columns": [
+    {
+      "nodes": [
+        {
+          "id": "n0",
+          "title": "Planner page",
+          "role": "component",
+          "row": 0,
+          "lines": [
+            "lit-html, shared UI",
+            "flat theme + loading screen"
+          ]
+        },
+        {
+          "id": "n5",
+          "title": "Export / import",
+          "role": "component",
+          "row": 1,
+          "lines": [
+            "JSON, no secrets"
+          ]
+        }
+      ]
+    },
+    {
+      "nodes": [
+        {
+          "id": "n1",
+          "title": "Shared suite server",
+          "role": "component",
+          "row": 0,
+          "lines": [
+            "guard, CSP, write checks"
+          ]
+        },
+        {
+          "id": "n4",
+          "title": "Daily backup",
+          "role": "component",
+          "row": 1,
+          "lines": [
+            "dated copies"
+          ]
+        }
+      ]
+    },
+    {
+      "nodes": [
+        {
+          "id": "n2",
+          "title": "core.mjs (no DOM)",
+          "role": "component",
+          "row": 0,
+          "lines": [
+            "same file in browser,",
+            "server and tests"
+          ]
+        },
+        {
+          "id": "n3",
+          "title": "JSON files in AppData",
+          "role": "component",
+          "row": 1,
+          "lines": [
+            "atomic write, schema number"
+          ]
+        }
+      ]
+    }
+  ],
+  "edges": [
+    {
+      "from": "n0",
+      "to": "n1",
+      "label": "save, 409 if stale"
+    },
+    {
+      "from": "n1",
+      "to": "n2"
+    },
+    {
+      "from": "n2",
+      "to": "n3"
+    },
+    {
+      "from": "n3",
+      "to": "n4",
+      "reverse": true,
+      "style": "optional"
+    },
+    {
+      "from": "n4",
+      "to": "n5",
+      "reverse": true,
+      "style": "optional"
+    }
+  ]
+}
