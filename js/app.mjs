@@ -3,6 +3,7 @@
 // Every change goes through change(label, fn): one undo step, an instant redraw, then a quiet save.
 
 import { startLoad } from "/shared/js/loader.mjs";
+import { showPageError } from "/shared/js/data-states.mjs";
 import { toast } from "/shared/js/feedback.mjs";
 import { $, load, state } from "./app-state.mjs";
 import { render, renderProfile } from "./app-draw.mjs";
@@ -25,4 +26,5 @@ try {
 } catch (e) {
   bootLoad.fail(e);
   toast(`Could not load: ${e.message}`, { tone: "bad" });
+  showPageError(e, { message: "Could not load your planner" });
 }
