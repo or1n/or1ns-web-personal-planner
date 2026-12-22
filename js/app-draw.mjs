@@ -4,6 +4,7 @@ import { html, nothing, fresh, sty } from "/shared/js/view.mjs";
 import { $, icon, state, store } from "./app-state.mjs";
 import { PRI, VIEWS, byId, fmtDay, hm, keyOf, minText, rowHtml, sortOf, viewOf, visible } from "./app-changes.mjs";
 import { eventHtml, eventsOn, importedUids, renderDayEvents } from "./app-calendar.mjs";
+import { t as tl, locale } from "./i18n.mjs";
 
 export let sched = null; // My Day time plan, made fresh on each draw
 // ---------- drawing ----------
@@ -15,17 +16,17 @@ export function renderNav() {
     const shut = state.collapsed.has(v.id);
     const mark = list ? html`<span class="pl-nav__dot list-hue" ${sty(`${core.colorStyle(list.id)}`)}></span>` : icon(v.icon, "pl-nav__icon");
     const n = v.id === "done" ? "" : c[v.id] || "";
-    const late = v.id === "day" && c.overdue ? html`<span class="pl-nav__late" title="${c.overdue} late">!</span>` : "";
+    const late = v.id === "day" && c.overdue ? html`<span class="pl-nav__late" title="${tl("lateNT", { n: c.overdue })}">!</span>` : "";
     const key = keyOf(v.id);
-    const twisty = kids ? html`<span class="pl-nav__twisty" data-twisty="${v.id}" role="button" tabindex="-1" aria-label="${shut ? "Open" : "Close"} ${v.name}" aria-expanded="${!shut}">${shut ? "▸" : "▾"}</span>` : "";
+    const twisty = kids ? html`<span class="pl-nav__twisty" data-twisty="${v.id}" role="button" tabindex="-1" aria-label="${shut ? "Open" : tl("close")} ${v.name}" aria-expanded="${!shut}">${shut ? "▸" : "▾"}</span>` : "";
     return html`<div class="pl-nav__row" ${sty(`--depth:${depth}`)} data-list=${(list) ? v.id : nothing}>
-      <button class="pl-nav__item${v.id === "day" ? " pl-nav__item--day" : ""}" type="button" data-view="${v.id}"  aria-current=${(state.view === v.id && !state.q) ? "page" : nothing} title="${list ? core.listPath(v.id) : v.name}${key ? ` (${key})` : ""}${list ? " · right-click to edit" : ""}">${mark}<span>${v.name} ${late}</span><span class="pl-nav__count">${n}</span><span class="pl-nav__key">${key}</span></button>
-      ${twisty}${list ? html`<button class="pl-nav__edit" type="button" data-edit-list="${v.id}" aria-label="Edit ${v.name}" title="Edit: name, colour, priority, place">${icon("pen")}</button>` : ""}${v.filter ? html`<button class="pl-nav__edit" type="button" data-edit-filter="${v.filter.id}" aria-label="Edit ${v.name}" title="Edit this filter">${icon("pen")}</button>` : ""}</div>`;
+      <button class="pl-nav__item${v.id === "day" ? " pl-nav__item--day" : ""}" type="button" data-view="${v.id}"  aria-current=${(state.view === v.id && !state.q) ? "page" : nothing} title="${list ? core.listPath(v.id) : v.name}${key ? ` (${key})` : ""}${list ? " · " + tl("rightClickToEditT") : ""}">${mark}<span>${v.name} ${late}</span><span class="pl-nav__count">${n}</span><span class="pl-nav__key">${key}</span></button>
+      ${twisty}${list ? html`<button class="pl-nav__edit" type="button" data-edit-list="${v.id}" aria-label="${tl("editNameT", { name: v.name })}" title="${tl("editNameColourPriorityPlace")}">${icon("pen")}</button>` : ""}${v.filter ? html`<button class="pl-nav__edit" type="button" data-edit-filter="${v.filter.id}" aria-label="${tl("editNameT", { name: v.name })}" title="${tl("editThisFilter")}">${icon("pen")}</button>` : ""}</div>`;
   };
   const tree = [];
   const walk = (parent, depth) => { for (const l of core.childrenOf(parent)) { tree.push(item(l, depth)); if (!state.collapsed.has(l.id)) walk(l.id, depth + 1); } };
   walk(null, 0);
-  fresh([item(viewOf("day")), item(viewOf("week")), html`<div class="pl-nav__sep"></div>`, tree, html`<button class="pl-nav__add" type="button" data-new-list title="Add a list or section">+ New list</button>`, html`<div class="pl-nav__sep"></div><p class="pl-nav__label small muted">Filters</p>`, core.FILTERS.map((f) => item(viewOf(`f:${f.id}`))), html`<button class="pl-nav__add" type="button" data-new-filter title="A saved view across lists: by list, priority, date or words">+ New filter</button>`, html`<div class="pl-nav__sep"></div>`, item(viewOf("done")), item(viewOf("trash"))], $("nav"));
+  fresh([item(viewOf("day")), item(viewOf("week")), html`<div class="pl-nav__sep"></div>`, tree, html`<button class="pl-nav__add" type="button" data-new-list title="${tl("addAListOrSection")}">${tl("newList")}</button>`, html`<div class="pl-nav__sep"></div><p class="pl-nav__label small muted">${tl("filters")}</p>`, core.FILTERS.map((f) => item(viewOf(`f:${f.id}`))), html`<button class="pl-nav__add" type="button" data-new-filter title="${tl("aSavedViewAcrossLists")}">${tl("newFilter")}</button>`, html`<div class="pl-nav__sep"></div>`, item(viewOf("done")), item(viewOf("trash"))], $("nav"));
 }
 
 function renderHead(rows) {
@@ -42,10 +43,10 @@ function renderHead(rows) {
   $("view-sub").textContent = sub;
   const ids = list ? new Set(core.descendants(list.id)) : null;
   const doneCount = list ? state.tasks.filter((t) => ids.has(t.list) && t.done_at && !t.deleted_at).length : 0;
-  const search = html`<label class="search-box pl-search"><input class="input" type="search" id="search" placeholder="Search all lists (F)" value="${state.q}" aria-label="Search all lists"></label>`;
-  const sort = !["trash", "done", "week"].includes(state.view) ? html`<label class="pl-sort small muted">Sort <select class="select" data-tool="sort" aria-label="Sort the tasks">${Object.entries(core.SORTS).map(([k, txt]) => html`<option value="${k}" ?selected=${sortOf() === k}>${txt}</option>`)}</select></label>` : "";
+  const search = html`<label class="search-box pl-search"><input class="input" type="search" id="search" placeholder="${tl("searchAllListsF")}" value="${state.q}" aria-label="${tl("searchAllLists")}"></label>`;
+  const sort = !["trash", "done", "week"].includes(state.view) ? html`<label class="pl-sort small muted">${tl("sort")} <select class="select" data-tool="sort" aria-label="${tl("sortTheTasks")}">${Object.entries(core.SORTS).map(([k, txt]) => html`<option value="${k}" ?selected=${sortOf() === k}>${txt}</option>`)}</select></label>` : "";
   const keepFocus = document.activeElement?.id === "search";
-  fresh([search, sort, (list && doneCount ? html`<button class="chip${state.showDone ? " is-on" : ""}" type="button" data-tool="done" aria-pressed="${state.showDone}">Show done (${doneCount})</button>` : ""), (list ? html`<button class="btn btn--ghost btn--sm" type="button" data-edit-list="${list.id}">${icon("pen", "ico")}Edit list</button>` : ""), (filter ? html`<button class="btn btn--ghost btn--sm" type="button" data-edit-filter="${filter.id}">${icon("pen", "ico")}Edit filter</button>` : ""), (week ? html`<div class="pl-weeknav"><button class="btn btn--ghost btn--sm" type="button" data-tool="wprev" aria-label="Previous week">‹</button><button class="btn btn--ghost btn--sm" type="button" data-tool="wnow" ?disabled=${state.weekStart === core.weekStart(state.today)}>This week</button><button class="btn btn--ghost btn--sm" type="button" data-tool="wnext" aria-label="Next week">›</button></div>` : ""), (state.view === "trash" && rows.length ? html`<button class="btn btn--ghost btn--sm" type="button" data-tool="empty">Empty the bin</button>` : "")], $("view-tools"));
+  fresh([search, sort, (list && doneCount ? html`<button class="chip${state.showDone ? " is-on" : ""}" type="button" data-tool="done" aria-pressed="${state.showDone}">${tl("showDoneNT", { n: doneCount })}</button>` : ""), (list ? html`<button class="btn btn--ghost btn--sm" type="button" data-edit-list="${list.id}">${icon("pen", "ico")}${tl("editList")}</button>` : ""), (filter ? html`<button class="btn btn--ghost btn--sm" type="button" data-edit-filter="${filter.id}">${icon("pen", "ico")}${tl("editFilter")}</button>` : ""), (week ? html`<div class="pl-weeknav"><button class="btn btn--ghost btn--sm" type="button" data-tool="wprev" aria-label="${tl("previousWeek")}">‹</button><button class="btn btn--ghost btn--sm" type="button" data-tool="wnow" ?disabled=${state.weekStart === core.weekStart(state.today)}>${tl("thisWeek")}</button><button class="btn btn--ghost btn--sm" type="button" data-tool="wnext" aria-label="${tl("nextWeek")}">›</button></div>` : ""), (state.view === "trash" && rows.length ? html`<button class="btn btn--ghost btn--sm" type="button" data-tool="empty">${tl("emptyTheBin")}</button>` : "")], $("view-tools"));
   if (keepFocus) { const s = $("search"); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
   const dp = $("dayprog");
   dp.hidden = state.view !== "day" || !!state.q;
@@ -93,7 +94,7 @@ function cardHtml(t) {
     t.estimate_min && !done ? html`<span class="pl-chip">${minText(t.estimate_min)}</span>` : "",
     t.steps?.length ? html`<span class="pl-chip">☑ ${core.stepText(t)}</span>` : "", t.repeat ? html`<span class="pl-chip">${icon("repeat")}</span>` : ""].filter(Boolean);
   return html`<li class="pl-card list-hue${done ? " is-done" : ""}${state.sel === t.id && !t._round ? " is-selected" : ""}" ${sty(`${core.colorStyle(t.list)}`)} data-key="${t.id}" ?data-round=${t._round} draggable="${!done}" title="${core.listPath(t.list)}">
-    <button class="pl-check" data-a="done" type="button" aria-label="${done ? "Done" : "Mark as done"}" ?disabled=${t._round}>${icon("check")}</button>
+    <button class="pl-check" data-a="done" type="button" aria-label="${done ? tl("done") : tl("markDoneT")}" ?disabled=${t._round}>${icon("check")}</button>
     <span class="pl-card__title">${t.title}</span>${chips.length ? html`<span class="pl-meta">${chips}</span>` : ""}</li>`;
 }
 export function renderWeek() {
@@ -109,9 +110,9 @@ export function renderWeek() {
         <span class="pl-day__sum small muted">${open ? `${open}${d.minutes ? ` · ${(minText(d.minutes))}` : ""}` : ""}</span></header>
       ${ev.length ? html`<ul class="pl-events">${ev.map((e) => eventHtml(e, have))}</ul>` : ""}
       <ul class="pl-day__list">${d.tasks.map(cardHtml)}</ul>
-      ${past ? "" : html`<button class="pl-day__add" type="button" data-add-day="${d.day}" title="Add a task on this day">+</button>`}</section>`;
+      ${past ? "" : html`<button class="pl-day__add" type="button" data-add-day="${d.day}" title="${tl("addATaskOnThis")}">+</button>`}</section>`;
   })}</div>
-  <section class="pl-free" data-day="" aria-label="Not planned yet"><h3 class="small">Not planned yet <span class="muted">· ${free.length} without a date · drag onto a day, or back here to unplan</span></h3>
+  <section class="pl-free" data-day="" aria-label="${tl("notPlannedYet")}"><h3 class="small">${tl("notPlannedYet")} <span class="muted">· ${free.length} ${tl("withoutADateDragOnto")}</span></h3>
     <ul class="pl-free__list">${free.slice(0, 60).map(cardHtml)}</ul></section>`, $("week"));
 }
 
@@ -124,47 +125,47 @@ export function renderDetail() {
   d.classList.add("list-hue");
   const steps = t.steps || [];
   const opt = (v, txt, cur) => html`<option value="${v}" ?selected=${v === cur}>${txt}</option>`;
-  const repeatOpts = [["", "Does not repeat"], ["day", "Every day"], ["weekdays", "Every weekday"], ["week", "Every week"], ["month", "Every month"]];
+  const repeatOpts = [["", tl("doesNotRepeat")], ["day", tl("everyDay")], ["weekdays", tl("everyWeekday")], ["week", tl("everyWeek")], ["month", tl("everyMonth")]];
   fresh(html`
     <div class="pl-detail__head"><span class="pl-chip pl-chip--list">${l.name}</span>
-      <button class="icon-btn" type="button" data-d="close" aria-label="Close the details (Esc)">${icon("x", "ico")}</button></div>
-    <textarea class="pl-detail__title" data-f="title" rows="2" maxlength="300" aria-label="Task name" .value=${t.title ?? ""}></textarea>
+      <button class="icon-btn" type="button" data-d="close" aria-label="${tl("closeTheDetailsEsc")}">${icon("x", "ico")}</button></div>
+    <textarea class="pl-detail__title" data-f="title" rows="2" maxlength="300" aria-label="${tl("taskName")}" .value=${t.title ?? ""}></textarea>
     <div class="pl-detail__acts">
-      <button class="btn ${t.done_at ? "btn--ghost" : "btn--primary"} btn--sm" type="button" data-d="done">${icon("check", "ico")}${t.done_at ? "Not done" : t.repeat ? "Done this time" : "Done"}</button>
+      <button class="btn ${t.done_at ? "btn--ghost" : "btn--primary"} btn--sm" type="button" data-d="done">${icon("check", "ico")}${t.done_at ? "Not done" : t.repeat ? "Done this time" : tl("done")}</button>
       ${t.done_at ? "" : html`<button class="btn btn--ghost btn--sm" type="button" data-d="day" aria-pressed="${onDay}">${icon("sun", "ico")}${onDay ? "On My Day" : "Add to My Day"}</button>
-      <button class="btn btn--ghost btn--sm" type="button" data-d="later">${icon("later", "ico")}Tomorrow</button>`}
+      <button class="btn btn--ghost btn--sm" type="button" data-d="later">${icon("later", "ico")}${tl("tomorrow")}</button>`}
     </div>
-    <div class="field"><span class="field__label">Progress${steps.length ? " · from the checklist" : ""}</span>
-      <div class="pl-pct"><input type="range" min="0" max="100" step="5" value="${t.progress}" data-f="progress" aria-label="Progress in percent" ?disabled=${steps.length}><output>${t.progress}%</output></div>
+    <div class="field"><span class="field__label">${tl("progress")}${steps.length ? " · from the checklist" : ""}</span>
+      <div class="pl-pct"><input type="range" min="0" max="100" step="5" value="${t.progress}" data-f="progress" aria-label="${tl("progressInPercent")}" ?disabled=${steps.length}><output>${t.progress}%</output></div>
       ${steps.length ? "" : html`<div class="pl-pct__steps">${[0, 25, 50, 75, 100].map((p) => html`<button class="btn btn--ghost btn--sm" type="button" data-pct="${p}">${p}%</button>`)}</div>`}</div>
-    <div class="field"><span class="field__label">Checklist${steps.length ? ` · ${core.stepText(t)}` : ""}</span>
+    <div class="field"><span class="field__label">${tl("checklist")}${steps.length ? ` · ${core.stepText(t)}` : ""}</span>
       <ul class="pl-steps">${steps.map((s) => html`<li class="pl-step${s.done ? " is-done" : ""}" data-step="${s.id}">
-        <input type="checkbox" data-step-toggle ?checked=${s.done} aria-label="Done: ${s.text}">
-        <textarea class="pl-step__text" data-step-text rows="1" maxlength="200" aria-label="Step" .value=${s.text ?? ""}></textarea>
-        <button class="pl-act pl-act--danger" type="button" data-step-del title="Remove this step">${icon("x")}</button></li>`)}</ul>
-      <input class="input" data-step-new maxlength="200" placeholder="+ Add a step, press Enter" aria-label="Add a checklist step"></div>
-    <div class="pl-detail__row">
-      <label class="field"><span class="field__label">List</span><select class="select" data-f="list">${core.listTree().map(({ list: x, depth }) => opt(x.id, "  ".repeat(depth) + x.name, t.list))}</select></label>
-      <label class="field"><span class="field__label">Priority</span><select class="select" data-f="priority">${core.PRIORITY.map((x, i) => opt(String(i), x, String(t.priority || 0)))}</select></label>
+        <input type="checkbox" data-step-toggle ?checked=${s.done} aria-label="${tl("doneT", { title: s.text })}">
+        <textarea class="pl-step__text" data-step-text rows="1" maxlength="200" aria-label="${tl("step")}" .value=${s.text ?? ""}></textarea>
+        <button class="pl-act pl-act--danger" type="button" data-step-del title="${tl("removeThisStep")}">${icon("x")}</button></li>`)}</ul>
+      <input class="input" data-step-new maxlength="200" placeholder="${tl("addAStepPressEnter")}" aria-label="${tl("addAChecklistStep")}"></div>
+    <div class="ui-cols ui-cols--tight ui-cols--pairs">
+      <label class="field"><span class="field__label">${tl("list")}</span><select class="select" data-f="list">${core.listTree().map(({ list: x, depth }) => opt(x.id, "  ".repeat(depth) + x.name, t.list))}</select></label>
+      <label class="field"><span class="field__label">${tl("priority")}</span><select class="select" data-f="priority">${core.PRIORITY.map((x, i) => opt(String(i), x, String(t.priority || 0)))}</select></label>
     </div>
-    <div class="pl-detail__row">
-      <label class="field"><span class="field__label">Due</span><input class="input" type="date" data-f="due" value="${t.due || ""}"></label>
+    <div class="ui-cols ui-cols--tight ui-cols--pairs">
+      <label class="field"><span class="field__label">${tl("due")}</span><input class="input" type="date" data-f="due" value="${t.due || ""}"></label>
     </div>
-    <div class="pl-detail__row">
-      <label class="field"><span class="field__label">Repeat</span><select class="select" data-f="repeat">${repeatOpts.map(([v, x]) => opt(v, x, t.repeat?.every || ""))}</select></label>
-      <label class="field"><span class="field__label">Estimate (min)</span><input class="input" type="number" min="0" max="10080" step="5" data-f="estimate_min" value="${t.estimate_min ?? ""}" placeholder="—"></label>
-      ${t.done_at ? html`<label class="field"><span class="field__label">Took (min)</span><input class="input" type="number" min="0" max="10080" step="5" data-f="actual_min" value="${t.actual_min ?? ""}" placeholder="—" title="Measured from the task finished before it; fix it here"></label>` : ""}
+    <div class="ui-cols ui-cols--tight ui-cols--pairs">
+      <label class="field"><span class="field__label">${tl("repeat")}</span><select class="select" data-f="repeat">${repeatOpts.map(([v, x]) => opt(v, x, t.repeat?.every || ""))}</select></label>
+      <label class="field"><span class="field__label">${tl("estimateMin")}</span><input class="input" type="number" min="0" max="10080" step="5" data-f="estimate_min" value="${t.estimate_min ?? ""}" placeholder="—"></label>
+      ${t.done_at ? html`<label class="field"><span class="field__label">${tl("tookMin")}</span><input class="input" type="number" min="0" max="10080" step="5" data-f="actual_min" value="${t.actual_min ?? ""}" placeholder="—" title="${tl("measuredFromTheTaskFinished")}"></label>` : ""}
     </div>
-    <label class="field"><span class="field__label">Notes</span><textarea class="input" data-f="notes" maxlength="5000" placeholder="Details, links, steps…" .value=${t.notes ?? ""}></textarea></label>
-    ${t.log?.length ? html`<div class="field"><span class="field__label">Done ${t.log.length}× (newest first)</span><ul class="pl-detail__log small">${t.log.slice(-12).reverse().map((x) => html`<li>${fmtDay(x.done, { weekday: "short", day: "numeric", month: "short" })}</li>`)}</ul></div>` : ""}
-    <p class="small muted">Added ${new Date(t.created).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} · changed ${new Date(t.updated).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })}</p>
-    <button class="btn btn--ghost btn--sm pl-act--danger" type="button" data-d="trash">${icon("trash", "ico")}Move to the bin</button>`, d);
+    <label class="field"><span class="field__label">${tl("notes")}</span><textarea class="input" data-f="notes" maxlength="5000" placeholder="${tl("detailsLinksSteps")}" .value=${t.notes ?? ""}></textarea></label>
+    ${t.log?.length ? html`<div class="field"><span class="field__label">${tl("done")} ${t.log.length}${tl("newestFirst")}</span><ul class="pl-detail__log small">${t.log.slice(-12).reverse().map((x) => html`<li>${fmtDay(x.done, { weekday: "short", day: "numeric", month: "short" })}</li>`)}</ul></div>` : ""}
+    <p class="small muted">${tl("added")} ${new Date(t.created).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" })} ${tl("changed")} ${new Date(t.updated).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" })}</p>
+    <button class="btn btn--ghost btn--sm pl-act--danger" type="button" data-d="trash">${icon("trash", "ico")}${tl("moveToTheBin")}</button>`, d);
 }
 
 export function renderProfile() {
   const p = state.profiles.find((x) => x.id === state.profile);
   $("profile-name").textContent = p?.name || "Profile";
-  $("profile-sub").textContent = `${state.profiles.length > 1 ? `${state.profiles.length} people · ` : ""}switch or edit`;
+  $("profile-sub").textContent = `${state.profiles.length > 1 ? `${tl("people", { n: state.profiles.length })} · ` : ""}${tl("switchOrEdit")}`;
   fresh(avatarHtml(p), $("profile-avatar"));
 }
 export const avatarHtml = (p) => (p?.avatar ? html`<img class="avatar__img" src="/api/avatar/${p.id}/${p.avatar}" alt="">` : html`<span class="avatar__letter">${(p?.name || "?")[0].toUpperCase()}</span>`);

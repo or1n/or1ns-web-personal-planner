@@ -4,6 +4,7 @@ import { html, svg, nothing } from "/shared/js/view.mjs";
 import { toast } from "/shared/js/feedback.mjs";
 import { VIEWS, history } from "./app-changes.mjs";
 import { render } from "./app-draw.mjs";
+import { t as tl } from "./i18n.mjs";
 
 
 /** @param {string} id @returns {any} */
@@ -55,7 +56,7 @@ function flush() {
       await load(state.profile);
       history.reset();
       render();
-      toast("Your planner was changed somewhere else (another tab), so the latest version is shown.", { tone: "warn", timeout: 6000 });
+      toast(tl("yourPlannerWasChangedSomewhere"), { tone: "warn", timeout: 6000 });
     });
   return saving;
 }

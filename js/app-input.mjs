@@ -11,6 +11,7 @@ import { byId, change, history, moveTo, planTask, prolong, purgeTask, reorder, r
 import { render, renderDetail, renderList, renderNav, renderWeek, select, setView } from "./app-draw.mjs";
 import { filterDialog, listDialog, profileDialog, quickAdd, quickPreview } from "./app-lists.mjs";
 import { calendarDialog } from "./app-calendar.mjs";
+import { t as tl } from "./i18n.mjs";
 
 // ---------- menu: calendar, export, import, history, keys ----------
 export function download(name, text, type) {
@@ -18,10 +19,10 @@ export function download(name, text, type) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-const KEYS = [["N or /", "Add a task"], ["0 – 9", "My Day, then each list"], ["W", "The week: drag tasks onto days"], ["↑ ↓ or J K", "Select a task"], ["Enter", "Open its details"], ["F2", "Rename in the list"], ["X or Space", "Done / not done"], ["T", "Add to or remove from My Day"], ["P · Shift+P", "Later: tomorrow · next week"], ["[ ]", "Progress −10% · +10%"], ["R", "Repeat: none, day, weekday, week, month"], ["!", "Priority: none, low, medium, high"], ["F", "Search all lists"], ["Alt+↑ ↓", "Move up or down"], ["Delete", "Move to the bin (in the bin: delete for good)"], ["U", "Restore from the bin"], ["Ctrl+Z · Ctrl+Y", "Undo · redo"], ["Esc", "Close the details"], ["?", "This list"]];
+const KEYS = [["N or /", tl("addATask")], ["0 – 9", "My Day, then each list"], ["W", "The week: drag tasks onto days"], ["↑ ↓ or J K", "Select a task"], ["Enter", "Open its details"], ["F2", "Rename in the list"], ["X or Space", "Done / not done"], ["T", "Add to or remove from My Day"], ["P · Shift+P", "Later: tomorrow · next week"], ["[ ]", "Progress −10% · +10%"], ["R", "Repeat: none, day, weekday, week, month"], ["!", "Priority: none, low, medium, high"], ["F", tl("searchAllLists")], ["Alt+↑ ↓", "Move up or down"], [tl("delete"), "Move to the bin (in the bin: delete for good)"], ["U", "Restore from the bin"], ["Ctrl+Z · Ctrl+Y", "Undo · redo"], ["Esc", "Close the details"], ["?", "This list"]];
 const QUICK = [["#vault", "list, by the start of its name (#mil, #pv, #eng, #bc, #mono, #shop…)"], ["!1 · !2 · !3", "priority high · medium · low"], ["today · tomorrow · fri · 2026-12-24", "due date (today also puts it on My Day)"], ["every day · weekdays · weekly · monthly · every 2 weeks", "repeat"], ["~30m · ~1h30m", "estimate"]];
-const showKeys = () => ask({ title: "Keyboard and quick add", ok: "Close", cancel: "", wide: true, html: html`<dl class="pl-keys">${KEYS.map(([k, v]) => html`<dt><kbd class="kbd">${k}</kbd></dt><dd>${v}</dd>`)}</dl>
-  <h3 class="small" ${sty("margin-top:1rem")}>Quick add understands</h3><dl class="pl-keys">${QUICK.map(([k, v]) => html`<dt><code>${k}</code></dt><dd>${v}</dd>`)}</dl>` });
+const showKeys = () => ask({ title: tl("keyboardAndQuickAdd"), ok: tl("close"), cancel: "", wide: true, html: html`<dl class="pl-keys">${KEYS.map(([k, v]) => html`<dt><kbd class="kbd">${k}</kbd></dt><dd>${v}</dd>`)}</dl>
+  <h3 class="small" ${sty("margin-top:1rem")}>${tl("quickAddUnderstands")}</h3><dl class="pl-keys">${QUICK.map(([k, v]) => html`<dt><code>${k}</code></dt><dd>${v}</dd>`)}</dl>` });
 export async function menuAction(act) {
   $("more-menu").hidden = true;
   $("menu-btn").setAttribute("aria-expanded", "false");
@@ -30,7 +31,7 @@ export async function menuAction(act) {
   if (act === "ics") {
     await saving;
     location.href = `/api/calendar.ics?profile=${encodeURIComponent(state.profile)}`;
-    toast("Calendar file saved. Import it in Google Calendar (Settings → Import) or Proton Calendar (Import). Tasks with a due date show as all-day events.", { tone: "good", timeout: 9000 });
+    toast(tl("calendarFileSavedImportIt"), { tone: "good", timeout: 9000 });
     return;
   }
   if (act === "export") {
@@ -42,9 +43,9 @@ export async function menuAction(act) {
   if (act === "history") {
     const { events } = await api(`/api/events?profile=${encodeURIComponent(state.profile)}&limit=300`);
     const opName = { create: "Added", update: "Changed", purge: "Deleted" };
-    return ask({ title: "Change history", ok: "Close", cancel: "", wide: true, html: events.length
-      ? html`<p class="small muted">Every change is kept in data/profiles/${state.profile}/events.jsonl.</p><ul class="pl-history">${events.map((e) => html`<li><span class="muted">${new Date(e.at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</span><span>${opName[e.op] || e.op}</span><span>${e.title}${e.fields ? html` <span class="muted">· ${Object.keys(e.fields).join(", ")}</span>` : ""}</span></li>`)}</ul>`
-      : html`<p>No changes yet.</p>` });
+    return ask({ title: tl("changeHistory"), ok: tl("close"), cancel: "", wide: true, html: events.length
+      ? html`<p class="small muted">${tl("everyChangeIsKeptIn")}${state.profile}/events.jsonl.</p><ul class="pl-history">${events.map((e) => html`<li><span class="muted">${new Date(e.at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</span><span>${opName[e.op] || e.op}</span><span>${e.title}${e.fields ? html` <span class="muted">· ${Object.keys(e.fields).join(", ")}</span>` : ""}</span></li>`)}</ul>`
+      : html`<p>${tl("noChangesYet")}</p>` });
   }
 }
 async function importFile(file) {
@@ -135,7 +136,7 @@ export function bind() {
     if (t === "done") { state.showDone = !state.showDone; renderList(); }
     if (t === "empty") {
       const n = state.tasks.filter((x) => x.deleted_at).length;
-      if (await ask({ title: `Empty the bin (${n})?`, text: "These tasks are deleted for good. You can still undo this right after (Ctrl+Z).", ok: "Empty the bin", tone: "danger" })) change("Emptied the bin", (ts) => ts.filter((x) => !x.deleted_at));
+      if (await ask({ title: `Empty the bin (${n})?`, text: tl("theseTasksAreDeletedFor"), ok: tl("emptyTheBin"), tone: "danger" })) change("Emptied the bin", (ts) => ts.filter((x) => !x.deleted_at));
     }
   });
 

@@ -8,70 +8,70 @@
 <title>Planner</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/shared/design/ui-personal.css?v=0.0.26">
-<link rel="stylesheet" href="css/app.css?v=0.0.26">
+<script src="/shared/js/boot-prefs.js" data-lang="en" data-theme="system"></script>
+<link rel="stylesheet" href="/shared/design/ui-personal.css?v=0.0.27">
+<link rel="stylesheet" href="css/app.css?v=0.0.27">
 </head>
 <body>
 <div class="frame">
   <header class="topbar">
     <div class="brand">
       <img class="brand__icon" src="assets/icon.svg" alt="" width="28" height="28">
-      <div><h1>Planner</h1><p class="brand__sub">Lists and your day</p></div>
+      <div><h1>Planner</h1><p class="brand__sub" data-i18n="listsAndYourDay">Lists and your day</p></div>
     </div>
 
-    <form class="quick" id="quick" autocomplete="off" role="search" aria-label="Add a task">
+    <form class="quick" id="quick" autocomplete="off" role="search" aria-label="Add a task" data-i18n-aria-label="addATask">
       <span class="quick__plus" aria-hidden="true">+</span>
-      <input id="quick-input" class="quick__input" name="q" placeholder="Add a task…  #list  today  fri  every week  ~30m" aria-describedby="quick-hint" maxlength="300">
+      <input id="quick-input" class="quick__input" name="q" placeholder="Add a task…  #list  today  fri  every week  ~30m" aria-describedby="quick-hint" maxlength="300" data-i18n-placeholder="addATaskListToday">
       <span id="quick-hint" class="quick__hint small muted" aria-live="polite"></span>
-      <kbd class="kbd" title="Press N anywhere to add a task">N</kbd>
+      <kbd class="kbd" title="Press N anywhere to add a task" data-i18n-title="pressNAnywhereToAdd">N</kbd>
     </form>
 
     <div class="topbar__actions">
-      <button id="undo-btn" class="icon-btn" type="button" aria-label="Undo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
-      <button id="redo-btn" class="icon-btn" type="button" aria-label="Redo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
-      <button id="menu-btn" class="icon-btn" type="button" aria-label="More: export, import, calendar, shortcuts" aria-haspopup="menu" aria-expanded="false"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
+      <button id="undo-btn" class="icon-btn" type="button" aria-label="Undo" data-i18n-aria-label="undo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></button>
+      <button id="redo-btn" class="icon-btn" type="button" aria-label="Redo" data-i18n-aria-label="redo"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg></button>
+      <button id="menu-btn" class="icon-btn" type="button" aria-label="More: export, import, calendar, shortcuts" aria-haspopup="menu" aria-expanded="false" data-i18n-aria-label="moreExportImportCalendarShortcuts"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></button>
       <div class="pl-menu" id="more-menu" role="menu" hidden>
-        <button type="button" role="menuitem" data-act="calendar">Calendar (Proton) …</button>
-        <button type="button" role="menuitem" data-act="ics">Download tasks as .ics</button>
-        <button type="button" role="menuitem" data-act="export">Export everything (.json)</button>
-        <button type="button" role="menuitem" data-act="import">Import from .json…</button>
-        <button type="button" role="menuitem" data-act="history">Change history</button>
+        <button type="button" role="menuitem" data-act="calendar" data-i18n="calendarProton">Calendar (Proton) …</button>
+        <button type="button" role="menuitem" data-act="ics" data-i18n="downloadTasksAsIcs">Download tasks as .ics</button>
+        <button type="button" role="menuitem" data-act="export" data-i18n="exportEverythingJson">Export everything (.json)</button>
+        <button type="button" role="menuitem" data-act="import" data-i18n="importFromJson">Import from .json…</button>
+        <button type="button" role="menuitem" data-act="history" data-i18n="changeHistory">Change history</button>
         <button type="button" role="menuitem" data-act="keys">Keyboard shortcuts <kbd class="kbd">?</kbd></button>
       </div>
       <input id="import-file" type="file" accept=".json,application/json" hidden>
       <button id="theme-btn" class="icon-btn" type="button" aria-label="Switch to light mode"><span id="theme-icon" aria-hidden="true">☾</span></button>
-      <button id="profile-btn" class="profile-btn" type="button" title="Your profile: switch, add or edit"><span class="avatar" id="profile-avatar"></span><span class="profile-btn__text"><span id="profile-name" class="strong">…</span><span class="small muted" id="profile-sub"></span></span></button>
+      <button id="profile-btn" class="profile-btn" type="button" title="Your profile: switch, add or edit" data-i18n-title="yourProfileSwitchAddOr"><span class="avatar" id="profile-avatar"></span><span class="profile-btn__text"><span id="profile-name" class="strong">…</span><span class="small muted" id="profile-sub"></span></span></button>
     </div>
   </header>
 
   <div class="pl">
-    <nav class="pl-nav" id="nav" aria-label="Lists"></nav>
+    <nav class="pl-nav" id="nav" aria-label="Lists" data-i18n-aria-label="lists"></nav>
 
     <main class="pl-main" id="main" aria-live="polite">
       <header class="pl-head">
         <div class="pl-head__title">
-          <h2 id="view-title">My Day</h2>
+          <h2 id="view-title" data-i18n="myDay">My Day</h2>
           <p id="view-sub" class="small muted"></p>
         </div>
         <div class="pl-head__tools" id="view-tools"></div>
       </header>
-      <ul class="pl-events pl-events--day" id="dayevents" hidden aria-label="Today in your calendar"></ul>
-      <div class="pl-dayprog" id="dayprog" hidden><div class="pl-dayprog__bar"><span id="dayprog-fill"></span></div><span id="dayprog-text" class="small"></span></div>
-      <ul class="pl-list" id="list" aria-label="Tasks" tabindex="0"></ul>
+      <ul class="pl-events pl-events--day" id="dayevents" hidden aria-label="Today in your calendar" data-i18n-aria-label="todayInYourCalendar"></ul>
+      <div class="pl-dayprog" id="dayprog" hidden><div class="ui-bar ui-bar--lg ui-bar--grow"><span id="dayprog-fill"></span></div><span id="dayprog-text" class="small"></span></div>
+      <ul class="pl-list" id="list" aria-label="Tasks" tabindex="0" data-i18n-aria-label="tasks"></ul>
       <div id="week" hidden></div>
       <div class="pl-empty" id="empty" hidden></div>
-      <section class="pl-suggest" id="suggest" hidden aria-label="Add to your day">
+      <section class="pl-suggest" id="suggest" hidden aria-label="Add to your day" data-i18n-aria-label="addToYourDay">
         <h3 class="small">Add from your lists <span class="muted">· click or press <kbd class="kbd">T</kbd> on a task</span></h3>
         <ul class="pl-list pl-list--compact" id="suggest-list"></ul>
       </section>
     </main>
 
-    <aside class="pl-detail" id="detail" aria-label="Task details" hidden></aside>
+    <aside class="pl-detail" id="detail" aria-label="Task details" hidden data-i18n-aria-label="taskDetails"></aside>
   </div>
 
 </div>
-<script type="module" src="js/app.mjs?v=0.0.26"></script>
-<script type="module" src="js/i18n.mjs?v=0.0.26"></script>
+<script type="module" src="js/app.mjs?v=0.0.27"></script>
 <script type="module" src="/shared/js/suite-bar.mjs?app=planner&header=x-planner-app"></script>
 </body>
 </html>

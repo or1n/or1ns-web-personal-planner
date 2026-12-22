@@ -9,6 +9,7 @@ import { $, load, state } from "./app-state.mjs";
 import { render, renderProfile } from "./app-draw.mjs";
 import { bind } from "./app-input.mjs";
 import { bindExtras, loadEvents, loadSettings } from "./app-calendar.mjs";
+import { t as tl } from "./i18n.mjs";
 
 // ---------- start ----------
 state.events = [];
@@ -26,5 +27,5 @@ try {
 } catch (e) {
   bootLoad.fail(e);
   toast(`Could not load: ${e.message}`, { tone: "bad" });
-  showPageError(e, { message: "Could not load your planner" });
+  showPageError(e, { message: tl("couldNotLoadYourPlanner") });
 }
