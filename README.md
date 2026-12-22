@@ -33,6 +33,14 @@ All screenshots use the built-in example profile "jane-doe": made-up lists and t
 
 Nested lists, a day plan, a week view, checklists and saved filters, per person. Runs on this PC; the data stays here.
 
+## Screenshots
+
+Dark theme, menu on the left, 1440 x 900. Demo profile jane-doe only; example email addresses are covered with black boxes.
+
+Planner: lists on the left, My Day in the middle, with the demo profile Jane Doe.
+
+<img src="docs/screenshots/planner.png" width="900" alt="Planner">
+
 ## Features
 
 ### My Day
