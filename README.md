@@ -41,6 +41,12 @@ Planner: lists on the left, My Day in the middle, with the demo profile Jane Doe
 
 <img src="docs/screenshots/planner.png" width="900" alt="Planner">
 
+Wide screens: the same page at 1440 and 3840 wide.
+
+<img src="docs/screenshots/planner-1440.png" width="900" alt="Planner at 1440 wide">
+
+<img src="docs/screenshots/planner-3840.png" width="900" alt="Planner at 3840 wide">
+
 ## Features
 
 ### My Day
