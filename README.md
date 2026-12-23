@@ -98,7 +98,6 @@ Separate data per person (profile), an audit trail of every create, update and p
 Served by the Personal suite on 127.0.0.1:8780. The shared guard runs first (CSP, rate limit for non-host clients), writes need the `x-planner-app` header and a local Origin.
 
 ## More
-Full guide (calendar links, publishing, roadmap, ideas): [docs/GUIDE.md](docs/GUIDE.md)
 
 ## Your data and the example profile
 A fresh clone needs no real data: the app opens the shipped example profile **Jane Doe (jane-doe)** (a made-up person with invented tasks). Your own data is saved outside this repository, in the Personal user data folder on your computer, and is never committed (`data/` is git-ignored; `tests/profile-guard.test.mjs` fails if a tracked file looks like saved profile data).
