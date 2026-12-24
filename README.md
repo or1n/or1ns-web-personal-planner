@@ -2,7 +2,7 @@
 
 **Lists, a day plan and a week plan, kept on your PC**
 
-![Node 26](https://img.shields.io/badge/Node_26-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white) ![lit-html](https://img.shields.io/badge/lit--html-324FFF?style=flat-square&logo=lit&logoColor=white) ![no build step](https://img.shields.io/badge/no_build_step-555555?style=flat-square) [![Attribution License](https://img.shields.io/badge/licence-Attribution-blue?style=flat-square)](LICENSE)
+![Node 26](https://img.shields.io/badge/Node_26-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white) ![lit-html](https://img.shields.io/badge/lit--html-324FFF?style=flat-square&logo=lit&logoColor=white) ![no build step](https://img.shields.io/badge/no_build_step-555555?style=flat-square) [![Apache 2.0](https://img.shields.io/badge/licence-Apache_2.0-blue?style=flat-square)](LICENSE)
 
 [What it does](#what-it-does) · [Features](#features) · [How it is built](#how-it-is-built) · [Run](#run) · [Security](#security) · [Credits](#credits-and-licence)
 
@@ -39,6 +39,8 @@ Wide screens: the same page at 1440 and 3840 wide.
 | **Task details** | Notes, steps, priority, estimate, repeat and the log of finished rounds. |
 | **Calendars** | Import and export of `.ics` files, and calendar feeds from links you add, fetched safely by the server. |
 | **Your data** | Separate data per person (profile), an audit trail of every create, update and purge, encrypted calendar links, and an installable app window. |
+| **Calendar feed** | A secret `.ics` link to your open tasks, which you can renew or switch off. |
+| **Export and import** | All tasks as JSON. |
 
 <details>
 <summary><b>Feature screenshots (5)</b></summary>
@@ -117,7 +119,7 @@ Report a problem privately through this repository's GitHub security advisories.
 
 ## Credits and licence
 
-Code and design by or1n. Licensed under the [Attribution License](LICENSE); third-party material is listed in [CREDITS.md](CREDITS.md).
+Code and design by or1n, under the [Apache License 2.0](LICENSE) ([NOTICE](NOTICE)). Third-party material is listed in [CREDITS.md](CREDITS.md) and keeps its own terms.
 
 <!-- shared:begin -->
 > [!NOTE]

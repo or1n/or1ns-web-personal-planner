@@ -14,15 +14,6 @@
             "lit-html, shared UI",
             "flat theme + loading screen"
           ]
-        },
-        {
-          "id": "n5",
-          "title": "Export / import",
-          "role": "component",
-          "row": 1,
-          "lines": [
-            "JSON, no secrets"
-          ]
         }
       ]
     },
@@ -35,15 +26,6 @@
           "row": 0,
           "lines": [
             "guard, CSP, write checks"
-          ]
-        },
-        {
-          "id": "n4",
-          "title": "Daily backup",
-          "role": "component",
-          "row": 1,
-          "lines": [
-            "dated copies"
           ]
         }
       ]
@@ -68,6 +50,15 @@
           "lines": [
             "atomic write, schema number"
           ]
+        },
+        {
+          "id": "n5",
+          "title": "Export / import",
+          "role": "component",
+          "row": 2,
+          "lines": [
+            "JSON and .ics"
+          ]
         }
       ]
     }
@@ -88,15 +79,7 @@
     },
     {
       "from": "n3",
-      "to": "n4",
-      "reverse": true,
-      "style": "optional"
-    },
-    {
-      "from": "n4",
-      "to": "n5",
-      "reverse": true,
-      "style": "optional"
+      "to": "n5"
     }
   ]
 }
