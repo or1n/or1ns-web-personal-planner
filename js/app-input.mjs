@@ -8,11 +8,11 @@ import { ask } from "/shared/js/dialog.mjs";
 import { initReorder } from "/shared/js/drag.mjs";
 import { $, ROW, api, bindUnload, flush, state, store } from "./app-state.mjs";
 import { exportData, mergeImport } from "./transfer.mjs";
-import { byId, canReorder, change, changeAll, history, moveTo, planTask, prolong, purgeTask, reorder, restoreTask, setPct, stepAct, toggleDay, toggleDone, trashTask, update } from "./app-changes.mjs";
+import { DONE_PAGE, byId, canReorder, change, changeAll, history, moveTo, planTask, prolong, purgeTask, reorder, restoreTask, setPct, stepAct, toggleDay, toggleDone, trashTask, update } from "./app-changes.mjs";
 import { render, renderDetail, renderList, renderNav, renderWeek, select, setView } from "./app-draw.mjs";
 import { filterDialog, listDialog, profileDialog, quickAdd, quickPreview } from "./app-lists.mjs";
 import { calendarDialog } from "./app-calendar.mjs";
-import { t as tl } from "./i18n.mjs";
+import { t as tl, locale } from "./i18n.mjs";
 
 // ---------- menu: calendar, export, import, history, keys ----------
 export function download(name, text, type) {
@@ -20,10 +20,10 @@ export function download(name, text, type) {
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
-const KEYS = [["N or /", tl("addATask")], ["0 – 9", "My Day, then each list"], ["W", "The week: drag tasks onto days"], ["↑ ↓ or J K", "Select a task"], ["Enter", "Open its details"], ["F2", "Rename in the list"], ["X or Space", "Done / not done"], ["T", "Add to or remove from My Day"], ["P · Shift+P", "Later: tomorrow · next week"], ["[ ]", "Progress −10% · +10%"], ["R", "Repeat: none, day, weekday, week, month"], ["!", "Priority: none, low, medium, high"], ["F", tl("searchAllLists")], ["Alt+↑ ↓", "Move up or down"], [tl("delete"), "Move to the bin (in the bin: delete for good)"], ["U", "Restore from the bin"], ["Ctrl+Z · Ctrl+Y", "Undo · redo"], ["Esc", "Close the details"], ["?", "This list"]];
-const QUICK = [["#vault", "list, by the start of its name (#mil, #pv, #eng, #bc, #mono, #shop…)"], ["!1 · !2 · !3", "priority high · medium · low"], ["today · tomorrow · fri · 2026-12-24", "due date (today also puts it on My Day)"], ["every day · weekdays · weekly · monthly · every 2 weeks", "repeat"], ["~30m · ~1h30m", "estimate"]];
-export const showKeys = () => ask({ title: tl("keyboardAndQuickAdd"), ok: tl("close"), cancel: "", wide: true, html: html`<dl class="pl-keys">${KEYS.map(([k, v]) => html`<dt><kbd class="kbd">${k}</kbd></dt><dd>${v}</dd>`)}</dl>
-  <h3 class="small" ${sty("margin-top:1rem")}>${tl("quickAddUnderstands")}</h3><dl class="pl-keys">${QUICK.map(([k, v]) => html`<dt><code>${k}</code></dt><dd>${v}</dd>`)}</dl>` });
+const KEYS = () => [["N · /", tl("kAdd")], ["0 – 9", tl("kViews")], ["W", tl("kWeek")], ["↑ ↓ · J K", tl("kSelect")], ["Enter", tl("kOpen")], ["F2", tl("kRename")], ["X · Space", tl("kDone")], ["T", tl("kDay")], ["P · Shift+P", tl("kLater")], ["[ ]", tl("kProgress")], ["R", tl("kRepeat")], ["!", tl("kPriority")], ["F", tl("searchAllLists")], ["Alt+↑ ↓", tl("kMove")], ["Delete", tl("kBin")], ["U", tl("kRestore")], ["Ctrl+Z · Ctrl+Y", tl("kUndo")], ["Esc", tl("kClose")], ["?", tl("kThis")]];
+const QUICK = () => [["#vault", tl("qList")], ["!1 · !2 · !3", tl("qPriority")], ["today · tomorrow · fri · 2026-12-24", tl("qDue")], ["every day · weekdays · weekly · monthly · every 2 weeks", tl("qRepeat")], ["~30m · ~1h30m", tl("qEstimate")]];
+export const showKeys = () => ask({ title: tl("keyboardAndQuickAdd"), ok: tl("close"), cancel: "", wide: true, html: html`<dl class="pl-keys">${KEYS().map(([k, v]) => html`<dt><kbd class="kbd">${k}</kbd></dt><dd>${v}</dd>`)}</dl>
+  <h3 class="small" ${sty("margin-top:1rem")}>${tl("quickAddUnderstands")}</h3><dl class="pl-keys">${QUICK().map(([k, v]) => html`<dt><code>${k}</code></dt><dd>${v}</dd>`)}</dl>` });
 export async function menuAction(act) {
   $("more-menu").hidden = true;
   $("menu-btn").setAttribute("aria-expanded", "false");
@@ -45,22 +45,23 @@ export async function menuAction(act) {
     let events;
     try { ({ events } = await api(`api/events?profile=${encodeURIComponent(state.profile)}&limit=300`)); }
     catch (e) { toast(e.message, { tone: "bad" }); return; }
-    const opName = { create: "Added", update: "Changed", purge: "Deleted" };
+    const opName = { create: tl("opCreate"), update: tl("opUpdate"), purge: tl("opPurge") };
     return ask({ title: tl("changeHistory"), ok: tl("close"), cancel: "", wide: true, html: events.length
-      ? html`<p class="small muted">${tl("everyChangeIsKeptIn")}${state.profile}/events.jsonl.</p><ul class="pl-history">${events.map((e) => html`<li><span class="muted">${new Date(e.at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</span><span>${opName[e.op] || e.op}</span><span>${e.title}${e.fields ? html` <span class="muted">· ${Object.keys(e.fields).join(", ")}</span>` : ""}</span></li>`)}</ul>`
+      ? html`<p class="small muted">${tl("everyChangeIsKeptIn")}${state.profile}/events.jsonl.</p><ul class="pl-history">${events.map((e) => html`<li><span class="muted">${new Date(e.at).toLocaleString(locale(), { dateStyle: "short", timeStyle: "short" })}</span><span>${opName[e.op] || e.op}</span><span>${e.title}${e.fields ? html` <span class="muted">· ${Object.keys(e.fields).join(", ")}</span>` : ""}</span></li>`)}</ul>`
       : html`<p>${tl("noChangesYet")}</p>` });
   }
 }
 async function importFile(file) {
   try {
     const r = mergeImport(JSON.parse(await file.text()), state);
-    changeAll(`Imported ${file.name}`, r);
-    toast(`Imported: ${r.added} new, ${r.newer} updated, ${r.total - r.added - r.newer} already up to date.`, { tone: "good" });
-  } catch (e) { toast(`Import failed: ${e.message}`, { tone: "bad" }); }
+    changeAll(tl("aImportedT", { name: file.name }), r);
+    toast(tl("importedT", { added: r.added, newer: r.newer, same: r.total - r.added - r.newer }), { tone: "good" });
+  } catch (e) { toast(tl("importFailedT", { error: e.message }), { tone: "bad" }); }
 }
 
 // ---------- input ----------
 function onListClick(e, { compact = false } = {}) {
+  if (/** @type {any} */ (e.target).closest("[data-more]")) { state.doneLimit += DONE_PAGE; return renderList(); }
   const row = /** @type {any} */ (e.target).closest(".pl-task");
   if (!row) return;
   const id = row.dataset.key, a = /** @type {any} */ (e.target).closest("[data-a]")?.dataset.a;
@@ -78,7 +79,7 @@ function commitEdit(input, keep) {
   const id = input.closest(".pl-task")?.dataset.key, v = input.value.trim();
   state.editing = null;
   const t = byId(id);
-  if (keep && t && v && v !== t.title) update(id, `Renamed ${t.title}`, (x) => ({ ...x, title: v.slice(0, 300), updated: new Date().toISOString() }));
+  if (keep && t && v && v !== t.title) update(id, tl("aRenamedT", { title: t.title }), (x) => ({ ...x, title: v.slice(0, 300), updated: new Date().toISOString() }));
   else renderList();
   $("list").focus();
 }
@@ -131,7 +132,7 @@ export function bind() {
     if (t === "done") { state.showDone = !state.showDone; renderList(); }
     if (t === "empty") {
       const n = state.tasks.filter((x) => x.deleted_at).length;
-      if (await ask({ title: `Empty the bin (${n})?`, text: tl("theseTasksAreDeletedFor"), ok: tl("emptyTheBin"), tone: "danger" })) change("Emptied the bin", (ts) => ts.filter((x) => !x.deleted_at));
+      if (await ask({ title: tl("emptyBinQ", { n }), text: tl("theseTasksAreDeletedFor"), ok: tl("emptyTheBin"), tone: "danger" })) change(tl("aEmptiedBin"), (ts) => ts.filter((x) => !x.deleted_at));
     }
   });
 
@@ -175,7 +176,7 @@ export function bind() {
     const id = state.sel, a = /** @type {any} */ (e.target).closest("[data-d]")?.dataset.d, pct = /** @type {any} */ (e.target).closest("[data-pct]")?.dataset.pct;
     if (pct != null) return setPct(id, Number(pct));
     const step = /** @type {any} */ (e.target).closest("[data-step]")?.dataset.step;
-    if (step && /** @type {any} */ (e.target).closest("[data-step-del]")) return stepAct(id, "removed a step", (x, now) => core.removeStep(x, step, now));
+    if (step && /** @type {any} */ (e.target).closest("[data-step-del]")) return stepAct(id, tl("aStepRemoved"), (x, now) => core.removeStep(x, step, now));
     if (a === "close") { state.sel = null; render(); $("list").focus(); }
     if (a === "done") toggleDone(id);
     if (a === "day") toggleDay(id);
@@ -186,8 +187,8 @@ export function bind() {
   d.addEventListener("change", (e) => {
     const f = /** @type {any} */ (e.target).dataset.f, id = state.sel, t = byId(id);
     const step = /** @type {any} */ (e.target).closest("[data-step]")?.dataset.step;
-    if (step && /** @type {any} */ (e.target).matches("[data-step-toggle]")) return stepAct(id, "ticked a step", (x, now) => core.toggleStep(x, step, now));
-    if (step && /** @type {any} */ (e.target).matches("[data-step-text]")) return stepAct(id, "renamed a step", (x, now) => core.renameStep(x, step, /** @type {any} */ (e.target).value, now));
+    if (step && /** @type {any} */ (e.target).matches("[data-step-toggle]")) return stepAct(id, tl("aStepTicked"), (x, now) => core.toggleStep(x, step, now));
+    if (step && /** @type {any} */ (e.target).matches("[data-step-text]")) return stepAct(id, tl("aStepRenamed"), (x, now) => core.renameStep(x, step, /** @type {any} */ (e.target).value, now));
     if (!f || !t) return;
     let v = /** @type {any} */ (e.target).value;
     if (f === "progress") return setPct(id, Number(v));
@@ -207,7 +208,7 @@ export function bind() {
       const v = /** @type {any} */ (e.target).value.trim();
       if (!v) return;
       /** @type {any} */ (e.target).value = "";
-      stepAct(state.sel, "added a step", (x, now) => core.addStep(x, v, now));
+      stepAct(state.sel, tl("aStepAdded"), (x, now) => core.addStep(x, v, now));
       $("detail").querySelector("[data-step-new]")?.focus();
     }
   });

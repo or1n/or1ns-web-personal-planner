@@ -2,9 +2,10 @@
 import * as core from "./core.mjs";
 import { html, nothing, fresh, draw, repeat, sty } from "/shared/js/view.mjs";
 import { $, icon, state, store } from "./app-state.mjs";
-import { PRI, VIEWS, byId, fmtDay, hm, keyOf, minText, rowHtml, sortOf, viewOf, visible } from "./app-changes.mjs";
+import { PRI, VIEWS, byId, fmtDay, hm, keyOf, minText, rowHtml, sortOf, viewOf, visible, allVisible, DONE_PAGE } from "./app-changes.mjs";
 import { eventHtml, eventsOn, importedUids, renderDayEvents } from "./app-calendar.mjs";
 import { t as tl, locale } from "./i18n.mjs";
+import { filterText, priName, priorityText, repeatName, sortName } from "./labels.mjs";
 
 export let sched = null; // My Day time plan, made fresh on each draw
 // ---------- drawing ----------
@@ -18,7 +19,7 @@ export function renderNav() {
     const n = v.id === "done" ? "" : c[v.id] || "";
     const late = v.id === "day" && c.overdue ? html`<span class="pl-nav__late" title="${tl("lateNT", { n: c.overdue })}">!</span>` : "";
     const key = keyOf(v.id);
-    const twisty = kids ? html`<span class="pl-nav__twisty" data-twisty="${v.id}" role="button" tabindex="-1" aria-label="${shut ? "Open" : tl("close")} ${v.name}" aria-expanded="${!shut}">${shut ? "▸" : "▾"}</span>` : "";
+    const twisty = kids ? html`<span class="pl-nav__twisty" data-twisty="${v.id}" role="button" tabindex="-1" aria-label="${tl(shut ? "openT" : "closeNameT", { name: v.name })}" aria-expanded="${!shut}">${shut ? "▸" : "▾"}</span>` : "";
     return html`<div class="pl-nav__row" ${sty(`--depth:${depth}`)} data-list=${(list) ? v.id : nothing}>
       <button class="pl-nav__item${v.id === "day" ? " pl-nav__item--day" : ""}" type="button" data-view="${v.id}"  aria-current=${(state.view === v.id && !state.q) ? "page" : nothing} title="${list ? core.listPath(v.id) : v.name}${key ? ` (${key})` : ""}${list ? " · " + tl("rightClickToEditT") : ""}">${mark}<span>${v.name} ${late}</span><span class="pl-nav__count">${n}</span><span class="pl-nav__key">${key}</span></button>
       ${twisty}${list ? html`<button class="pl-nav__edit" type="button" data-edit-list="${v.id}" aria-label="${tl("editNameT", { name: v.name })}" title="${tl("editNameColourPriorityPlace")}">${icon("pen")}</button>` : ""}${v.filter ? html`<button class="pl-nav__edit" type="button" data-edit-filter="${v.filter.id}" aria-label="${tl("editNameT", { name: v.name })}" title="${tl("editThisFilter")}">${icon("pen")}</button>` : ""}</div>`;
@@ -31,20 +32,20 @@ export function renderNav() {
 
 function renderHead(rows) {
   const v = viewOf(state.view), list = state.q ? null : core.listById(state.view);
-  $("view-title").textContent = state.q ? `Search: “${state.q}”` : v.name;
+  $("view-title").textContent = state.q ? tl("searchHeadT", { q: state.q }) : v.name;
   if (list) $("view-title").title = core.listPath(list.id);
   const filter = state.q ? null : v.filter, week = state.view === "week" && !state.q;
   const wEnd = core.addDays(state.weekStart, 6);
-  const sub = state.q ? `${rows.length} found in every list` : filter ? `${core.describeFilter(filter)} · ${rows.length} open`
-    : week ? `${fmtDay(state.weekStart, { day: "numeric", month: "short" })} – ${fmtDay(wEnd, { day: "numeric", month: "short", year: "numeric" })} · drag tasks onto a day`
+  const sub = state.q ? tl("foundT", { n: rows.length }) : filter ? `${filterText(filter)} · ${tl("openNT", { n: rows.length })}`
+    : week ? `${fmtDay(state.weekStart, { day: "numeric", month: "short" })} – ${fmtDay(wEnd, { day: "numeric", month: "short", year: "numeric" })} · ${tl("dragOntoDay")}`
     : state.view === "day" ? fmtDay(state.today, { weekday: "long", day: "numeric", month: "long" })
-    : state.view === "trash" ? "Kept for 30 days, then removed." : state.view === "done" ? "Finished tasks, newest first."
-    : `${rows.filter((t) => !t.done_at).length} open${list && core.childrenOf(list.id).length ? ` · with ${core.childrenOf(list.id).map((x) => x.name).join(", ")}` : ""}${list && core.listRepeat(list.id) ? ` · new tasks repeat ${core.repeatText(core.listRepeat(list.id)).toLowerCase()}` : ""}${list?.priority ? ` · ${core.PRIORITY[list.priority].toLowerCase()} priority` : ""}`;
+    : state.view === "trash" ? tl("keptThirty") : state.view === "done" ? tl("finishedNewest")
+    : `${tl("openNT", { n: rows.filter((t) => !t.done_at).length })}${list && core.childrenOf(list.id).length ? ` · ${tl("withListsT", { names: core.childrenOf(list.id).map((x) => x.name).join(", ") })}` : ""}${list && core.listRepeat(list.id) ? ` · ${tl("newRepeatT", { text: repeatName(core.listRepeat(list.id)).toLowerCase() })}` : ""}${list?.priority ? ` · ${priorityText(list.priority).toLowerCase()}` : ""}`;
   $("view-sub").textContent = sub;
   const ids = list ? new Set(core.descendants(list.id)) : null;
   const doneCount = list ? state.tasks.filter((t) => ids.has(t.list) && t.done_at && !t.deleted_at).length : 0;
   const search = html`<label class="search-box pl-search"><input class="input" type="search" id="search" placeholder="${tl("searchAllListsF")}" value="${state.q}" aria-label="${tl("searchAllLists")}"></label>`;
-  const sort = !["trash", "done", "week"].includes(state.view) ? html`<label class="pl-sort small muted">${tl("sort")} <select class="select" data-tool="sort" aria-label="${tl("sortTheTasks")}">${Object.entries(core.SORTS).map(([k, txt]) => html`<option value="${k}" ?selected=${sortOf() === k}>${txt}</option>`)}</select></label>` : "";
+  const sort = !["trash", "done", "week"].includes(state.view) ? html`<label class="pl-sort small muted">${tl("sort")} <select class="select" data-tool="sort" aria-label="${tl("sortTheTasks")}">${Object.keys(core.SORTS).map((k) => html`<option value="${k}" ?selected=${sortOf() === k}>${sortName(k)}</option>`)}</select></label>` : "";
   const keepFocus = document.activeElement?.id === "search";
   fresh([search, sort, (list && doneCount ? html`<button class="chip${state.showDone ? " is-on" : ""}" type="button" data-tool="done" aria-pressed="${state.showDone}">${tl("showDoneNT", { n: doneCount })}</button>` : ""), (list ? html`<button class="btn btn--ghost btn--sm" type="button" data-edit-list="${list.id}">${icon("pen", "ico")}${tl("editList")}</button>` : ""), (filter ? html`<button class="btn btn--ghost btn--sm" type="button" data-edit-filter="${filter.id}">${icon("pen", "ico")}${tl("editFilter")}</button>` : ""), (week ? html`<div class="pl-weeknav"><button class="btn btn--ghost btn--sm" type="button" data-tool="wprev" aria-label="${tl("previousWeek")}">‹</button><button class="btn btn--ghost btn--sm" type="button" data-tool="wnow" ?disabled=${state.weekStart === core.weekStart(state.today)}>${tl("thisWeek")}</button><button class="btn btn--ghost btn--sm" type="button" data-tool="wnext" aria-label="${tl("nextWeek")}">›</button></div>` : ""), (state.view === "trash" && rows.length ? html`<button class="btn btn--ghost btn--sm" type="button" data-tool="empty">${tl("emptyTheBin")}</button>` : "")], $("view-tools"));
   if (keepFocus) { const s = $("search"); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
@@ -53,8 +54,8 @@ function renderHead(rows) {
   if (!dp.hidden) {
     const p = core.dayProgress(state.tasks, state.today);
     $("dayprog-fill").style.width = `${p.pct}%`;
-    const s = sched, drift = s?.measured && s.drift ? ` · ${minText(Math.abs(s.drift))} ${s.drift > 0 ? "over" : "under"} plan so far` : "";
-    $("dayprog-text").textContent = p.total ? `${p.done} of ${p.total} done · ${p.pct}%${s?.finish ? ` · ${minText(s.planned)} left, done around ${hm(s.finish)}` : ""}${drift}` : "Nothing planned";
+    const s = sched, drift = s?.measured && s.drift ? ` · ${tl(s.drift > 0 ? "overPlanT" : "underPlanT", { time: minText(Math.abs(s.drift)) })}` : "";
+    $("dayprog-text").textContent = p.total ? `${tl("dayDoneT", { done: p.done, total: p.total, pct: p.pct })}${s?.finish ? ` · ${tl("leftAroundT", { left: minText(s.planned), time: hm(s.finish) })}` : ""}${drift}` : tl("nothingPlanned");
   }
 }
 
@@ -68,12 +69,13 @@ export function renderList() {
   renderDayEvents();
   if (week) { $("empty").hidden = true; $("suggest").hidden = true; renderWeek(); return; }
   if (state.sel && !rows.some((t) => t.id === state.sel)) state.sel = null;
-  fresh(rows.map((t) => rowHtml(t)), $("list"));
+  const hidden = allVisible().length - rows.length;
+  fresh([rows.map((t) => rowHtml(t)), hidden > 0 ? html`<li><button class="btn btn--ghost btn--sm" type="button" data-more>${tl("showMoreT", { n: Math.min(hidden, DONE_PAGE) })}</button></li>` : ""], $("list"));
   const empty = $("empty");
   empty.hidden = rows.length > 0;
   if (!rows.length) {
-    const msg = { day: ["Your day is empty.", "Pick tasks below, or type one above and press Enter."], trash: ["The bin is empty.", "Deleted tasks wait here for 30 days."], done: ["Nothing finished yet.", "Tick a task off and it shows here."] }[state.view]
-      || ["Nothing here yet.", `Press N and type, for example “${state.view === "shopping" ? "Coffee beans" : "Write plan"}”.`];
+    const msg = { day: [tl("emptyDay"), tl("emptyDayHint")], trash: [tl("emptyBinMsg"), tl("emptyBinHint")], done: [tl("emptyDone"), tl("emptyDoneHint")] }[state.view]
+      || [tl("emptyList"), tl("emptyListHintT", { example: tl(state.view === "shopping" ? "exCoffee" : "exPlan") })];
     fresh(html`<strong>${msg[0]}</strong><span>${msg[1]}</span>`, empty);
   }
   const sug = $("suggest");
@@ -132,11 +134,11 @@ export function renderDetail() {
       <button class="icon-btn" type="button" data-d="close" aria-label="${tl("closeTheDetailsEsc")}">${icon("x", "ico")}</button></div>
     <textarea class="pl-detail__title" data-f="title" rows="2" maxlength="300" aria-label="${tl("taskName")}" .value=${t.title ?? ""}></textarea>
     <div class="pl-detail__acts">
-      <button class="btn ${t.done_at ? "btn--ghost" : "btn--primary"} btn--sm" type="button" data-d="done">${icon("check", "ico")}${t.done_at ? "Not done" : t.repeat ? "Done this time" : tl("done")}</button>
-      ${t.done_at ? "" : html`<button class="btn btn--ghost btn--sm" type="button" data-d="day" aria-pressed="${onDay}">${icon("sun", "ico")}${onDay ? "On My Day" : "Add to My Day"}</button>
+      <button class="btn ${t.done_at ? "btn--ghost" : "btn--primary"} btn--sm" type="button" data-d="done">${icon("check", "ico")}${t.done_at ? tl("notDone") : t.repeat ? tl("doneThisTime") : tl("done")}</button>
+      ${t.done_at ? "" : html`<button class="btn btn--ghost btn--sm" type="button" data-d="day" aria-pressed="${onDay}">${icon("sun", "ico")}${onDay ? tl("onMyDay") : tl("addToMyDay")}</button>
       <button class="btn btn--ghost btn--sm" type="button" data-d="later">${icon("later", "ico")}${tl("tomorrow")}</button>`}
     </div>
-    <div class="field"><span class="field__label">${tl("progress")}${steps.length ? " · from the checklist" : ""}</span>
+    <div class="field"><span class="field__label">${tl("progress")}${steps.length ? ` · ${tl("fromChecklist")}` : ""}</span>
       <div class="pl-pct"><input type="range" min="0" max="100" step="5" .value=${String(t.progress)} data-f="progress" aria-label="${tl("progressInPercent")}" ?disabled=${steps.length}><output>${t.progress}%</output></div>
       ${steps.length ? "" : html`<div class="pl-pct__steps">${[0, 25, 50, 75, 100].map((p) => html`<button class="btn btn--ghost btn--sm" type="button" data-pct="${p}">${p}%</button>`)}</div>`}</div>
     <div class="field"><span class="field__label">${tl("checklist")}${steps.length ? ` · ${core.stepText(t)}` : ""}</span>
@@ -147,7 +149,7 @@ export function renderDetail() {
       <input class="input" data-step-new maxlength="200" placeholder="${tl("addAStepPressEnter")}" aria-label="${tl("addAChecklistStep")}"></div>
     <div class="ui-cols ui-cols--tight ui-cols--pairs">
       <label class="field"><span class="field__label">${tl("list")}</span><select class="select" data-f="list">${core.listTree().map(({ list: x, depth }) => opt(x.id, "  ".repeat(depth) + x.name, t.list))}</select></label>
-      <label class="field"><span class="field__label">${tl("priority")}</span><select class="select" data-f="priority">${core.PRIORITY.map((x, i) => opt(String(i), x, String(t.priority || 0)))}</select></label>
+      <label class="field"><span class="field__label">${tl("priority")}</span><select class="select" data-f="priority">${core.PRIORITY.map((_, i) => opt(String(i), priName(i), String(t.priority || 0)))}</select></label>
     </div>
     <div class="ui-cols ui-cols--tight ui-cols--pairs">
       <label class="field"><span class="field__label">${tl("due")}</span><input class="input" type="date" data-f="due" .value=${t.due || ""}></label>
@@ -166,7 +168,7 @@ export function renderDetail() {
 
 export function renderProfile() {
   const p = state.profiles.find((x) => x.id === state.profile);
-  $("profile-name").textContent = p?.name || "Profile";
+  $("profile-name").textContent = p?.name || tl("profileL");
   $("profile-sub").textContent = `${state.profiles.length > 1 ? `${tl("people", { n: state.profiles.length })} · ` : ""}${tl("switchOrEdit")}`;
   fresh(avatarHtml(p), $("profile-avatar"));
 }
@@ -198,6 +200,7 @@ export function setView(id) {
   state.sel = null;
   state.editing = null;
   state.showDone = false;
+  state.doneLimit = DONE_PAGE;
   store.set("view", id);
   render();
 }

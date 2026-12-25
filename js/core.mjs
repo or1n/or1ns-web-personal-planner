@@ -262,6 +262,12 @@ export function describeFilter(f) {
   return p.join(" · ");
 }
 
+/** Every open row, and the done ones up to `limit`: a long history is drawn a page at a time. */
+export function capDone(rows, limit = 100) {
+  let n = 0;
+  return rows.filter((t) => !t.done_at || ++n <= limit);
+}
+
 export const trash = (t, now = new Date()) => touch(t, { deleted_at: now.toISOString() }, now);
 export const restore = (t, now = new Date()) => touch(t, { deleted_at: null }, now);
 export const pickForDay = (t, day, now = new Date()) => touch(t, { day, day_order: Date.now() }, now);

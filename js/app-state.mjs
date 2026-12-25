@@ -6,6 +6,7 @@ import { VIEWS, history } from "./app-changes.mjs";
 import { render } from "./app-draw.mjs";
 import { createSaver, bindLeave, fitsKeepalive } from "/shared/js/saver.mjs";
 import { t as tl } from "./i18n.mjs";
+import { diffSince, snapshot } from "./patch.mjs";
 
 
 /** @param {string} id @returns {any} */
@@ -13,7 +14,7 @@ export const $ = (id) => document.getElementById(id);
 export const ROW = "application/x-row-key"; // the shared drag.mjs row type: dragging a task onto a list in the side bar moves it
 export const store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem(`planner.${k}`)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(`planner.${k}`, JSON.stringify(v)); } catch {} } };
 
-export const state = { profiles: [], profile: null, tasks: [], lists: core.DEFAULT_LISTS, view: store.get("view", "day"), sel: null, editing: null, showDone: false, q: "", today: core.isoDay(), collapsed: new Set(store.get("collapsed", [])), sorts: store.get("sorts", {}), filters: core.FILTERS, weekStart: core.weekStart(core.isoDay()) };
+export const state = { profiles: [], profile: null, tasks: [], lists: core.DEFAULT_LISTS, view: store.get("view", "day"), sel: null, editing: null, showDone: false, doneLimit: 100, q: "", today: core.isoDay(), collapsed: new Set(store.get("collapsed", [])), sorts: store.get("sorts", {}), filters: core.FILTERS, weekStart: core.weekStart(core.isoDay()) };
 
 // ---------- icons (stroke, currentColor) ----------
 const P = {
@@ -40,12 +41,17 @@ export async function api(path, body, { keepalive = false } = {}) {
 // tab changed the data in between, the server answers 409 and the page reloads the latest instead of overwriting it.
 const writer = Math.random().toString(36).slice(2);
 let label = "";
-const payload = () => JSON.stringify({ profile: state.profile, base: state.saved, writer, lists: state.lists, filters: state.filters, tasks: state.tasks, label });
+// only the tasks that changed since the last confirmed save travel, so a long history never fills the request
+let sent = snapshot([]);
+function payload() {
+  const now = snapshot(state.tasks);
+  return { now, body: JSON.stringify({ profile: state.profile, base: state.saved, writer, lists: state.lists, filters: state.filters, ...diffSince(sent, state.tasks, now), label }) };
+}
 const saver = createSaver({
   delay: 250,
   retry: { first: 1000, max: 30000 },
   classify: (e) => (e.status === 409 ? "conflict" : "error"),
-  send: async () => { const body = payload(); state.saved = (await api("api/tasks", body, { keepalive: fitsKeepalive(body) })).saved; },
+  send: async () => { const { now, body } = payload(); state.saved = (await api("api/tasks", body, { keepalive: fitsKeepalive(body) })).saved; sent = now; },
   onConflict: async () => {
     await load(state.profile);
     history.reset();
@@ -61,10 +67,10 @@ export const unsaved = () => saver.unsaved;
 /** Closing the tab: a small list is sent with keepalive; a large one cannot be, so the browser asks first. */
 export function bindUnload() {
   bindLeave({
-    risk: () => saver.unsaved && !fitsKeepalive(payload()),
+    risk: () => saver.unsaved && !fitsKeepalive(payload().body),
     leave: () => {
       if (!saver.waiting) return;
-      const body = payload();
+      const { body } = payload();
       if (fitsKeepalive(body)) api("api/tasks", body, { keepalive: true }).catch(() => {});
     },
   });
@@ -72,5 +78,6 @@ export function bindUnload() {
 export async function load(id) {
   const s = await api(`api/state${id ? `?profile=${encodeURIComponent(id)}` : ""}`);
   Object.assign(state, { profiles: s.profiles, profile: s.profile, tasks: s.tasks, lists: core.setLists(s.lists), filters: core.setFilters(s.filters), saved: s.saved, sel: null, editing: null, q: "" });
+  sent = snapshot(state.tasks);
   if (!VIEWS().some((v) => v.id === state.view)) state.view = "day";
 }

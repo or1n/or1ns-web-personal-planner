@@ -28,7 +28,7 @@ export async function calendarDialog() {
       <h3 class="small">${tl("n1ProtonPlannerReadShow")}</h3>
       <p class="small">${tl("protonCalendarHasNoApi")}
         <strong>${tl("settingsCalendarsYourCalendarShare")}</strong>.</p>
-      <label class="field"><span class="field__label">${tl("calendarLink")} ${c.linked ? `(linked: ${(c.host)})` : ""}</span><input class="input" name="url" type="password" autocomplete="off" spellcheck="false" placeholder="${c.linked ? "Leave empty to keep the linked calendar" : "https://calendar.proton.me/api/calendar/v1/url/…"}"></label>
+      <label class="field"><span class="field__label">${tl("calendarLink")} ${c.linked ? tl("linkedHostT", { host: c.host }) : ""}</span><input class="input" name="url" type="password" autocomplete="off" spellcheck="false" placeholder="${c.linked ? tl("keepLinkPh") : "https://calendar.proton.me/api/calendar/v1/url/…"}"></label>
       <div class="ui-cols ui-cols--tight ui-cols--pairs">
         <label class="field"><span class="field__label">${tl("newTasksFromEventsGo")}</span><select class="select" name="list">${core.listTree().map(({ list: l, depth }) => opt(l.id, "  ".repeat(depth) + l.name, c.list))}</select></label>
         <label class="check pl-check-row"><input type="checkbox" name="auto" ?checked=${c.autoImport}> ${tl("turnEveryEventOfThe")}</label>
@@ -38,7 +38,7 @@ export async function calendarDialog() {
       <h3 class="small">${tl("n2PlannerProtonYourTasks")}</h3>
       <p class="small">${tl("protonCanSubscribeToA")} <strong>${tl("protonCalendarAddCalendarAdd")}</strong>${tl("itShowsYourOpenTasks")}</p>
       ${feedAbs ? html`<label class="field"><span class="field__label">${tl("yourSecretSubscribeLink")}</span><input class="input" readonly value="${feedAbs}" data-feed></label>` : ""}
-      <div class="cluster"><button type="button" class="btn btn--ghost btn--sm" data-feed-new>${feedAbs ? "Make a new link (the old one stops)" : "Make a subscribe link"}</button>
+      <div class="cluster"><button type="button" class="btn btn--ghost btn--sm" data-feed-new>${feedAbs ? tl("newFeedLink") : tl("makeFeedLink")}</button>
         ${feedAbs ? html`<button type="button" class="btn btn--ghost btn--sm" data-copy>${tl("copy")}</button><button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-feed-off>${tl("turnOff")}</button>` : ""}
         <span class="grow"></span><button type="button" class="btn btn--ghost btn--sm" data-ics>${tl("downloadIcs")}</button></div>
     </div>`,
@@ -84,15 +84,15 @@ export async function loadEvents({ force = false, say = false, poll = false } = 
     const fresh = settings.calendar.autoImport ? state.events.filter((e) => !have.has(e.uid) && !settings.dismissed?.includes(e.uid) && e.start >= state.today && e.start <= core.addDays(state.today, 14)) : [];
     if (n || fresh.length) {
       const list = core.listById(settings.calendar.list) ? settings.calendar.list : "quick";
-      change(`Calendar: ${n} updated, ${fresh.length} added`, () => [...synced, ...fresh.map((e) => core.taskFromEvent(e, list))]);
+      change(tl("calChangeT", { n, added: fresh.length }), () => [...synced, ...fresh.map((e) => core.taskFromEvent(e, list))]);
     } else if (!poll || before !== JSON.stringify(state.events)) render();
-    if (say) toast(`Calendar read: ${state.events.filter((e) => e.start >= state.today).length} upcoming events${n || fresh.length ? ` · ${n} tasks updated, ${fresh.length} added` : ""}.`, { tone: "good" });
-  } catch (e) { if (say || force) toast(`Calendar: ${e.message}`, { tone: "bad", timeout: 7000 }); }
+    if (say) toast(`${tl("calReadT", { n: state.events.filter((e) => e.start >= state.today).length })}${n || fresh.length ? ` ${tl("calTasksT", { n, added: fresh.length })}` : ""}`, { tone: "good" });
+  } catch (e) { if (say || force) toast(tl("calErrorT", { error: e.message }), { tone: "bad", timeout: 7000 }); }
 }
 export const eventsOn = (day) => state.events.filter((e) => e.start <= day && e.end >= day);
 export const importedUids = () => new Set(state.tasks.filter((t) => t.ext && !t.deleted_at).map((t) => t.ext.uid));
 export function eventHtml(e, have) {
-  const when = e.time ? `${e.time}${e.endTime ? `–${e.endTime}` : ""}` : "All day";
+  const when = e.time ? `${e.time}${e.endTime ? `–${e.endTime}` : ""}` : tl("allDay");
   const done = have.has(e.uid);
   return html`<li class="pl-ev" title="${[e.title, when, e.location, e.notes].filter(Boolean).join("\n")}">
     <span class="pl-ev__time">${when}</span><span class="pl-ev__title">${e.title}</span>
@@ -103,8 +103,8 @@ function importEvent(uid) {
   if (!e || importedUids().has(uid)) return;
   const list = core.listById(settings.calendar.list) ? settings.calendar.list : "quick";
   const t = core.taskFromEvent(e, list);
-  change(`From calendar: ${e.title}`, (ts) => [...ts, t]);
-  toast(`“${e.title}” is now a task in ${core.listPath(list)}.`, { tone: "good", timeout: 2500 });
+  change(tl("aFromCalT", { title: e.title }), (ts) => [...ts, t]);
+  toast(tl("nowTaskT", { title: e.title, list: core.listPath(list) }), { tone: "good", timeout: 2500 });
 }
 export function renderDayEvents() {
   const box = $("dayevents"), ev = state.view === "day" && !state.q ? eventsOn(state.today) : [];

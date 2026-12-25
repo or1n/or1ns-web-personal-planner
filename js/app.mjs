@@ -17,7 +17,7 @@ state.events = [];
 bind();
 bindExtras();
 bindKeys();
-const bootLoad = startLoad({ label: "Planner" }); bootLoad.step("Reading your tasks and lists", 0, 1, "Server: reading your saved planner");
+const bootLoad = startLoad({ label: "Planner" }); bootLoad.step(tl("loadingStep"), 0, 1, tl("loadingServer"));
 try {
   await load(new URLSearchParams(location.search).get("profile") || undefined);   // ?profile=<id> opens that person without changing who is active
   bootLoad.done();
@@ -28,6 +28,6 @@ try {
   await loadEvents();
 } catch (e) {
   bootLoad.fail(e);
-  toast(`Could not load: ${e.message}`, { tone: "bad" });
+  toast(tl("couldNotLoadT", { error: e.message }), { tone: "bad" });
   showPageError(e, { message: tl("couldNotLoadYourPlanner") });
 }

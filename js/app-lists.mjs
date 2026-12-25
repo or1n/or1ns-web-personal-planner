@@ -9,6 +9,7 @@ import { byId, change, changeFilters, changeLists, ctx, dueText, history, minTex
 import { avatarHtml, render, renderProfile, select, setView } from "./app-draw.mjs";
 import { loadEvents, loadSettings } from "./app-calendar.mjs";
 import { t as tl } from "./i18n.mjs";
+import { priName, priorityText, repeatName, whenName } from "./labels.mjs";
 
 // ---------- quick add ----------
 export function quickPreview() {
@@ -16,11 +17,11 @@ export function quickPreview() {
   const q = core.parseQuick(v, { today: state.today, list: core.listById(state.view) ? state.view : null });
   const parts = [];
   if (q.list) parts.push(core.listPath(q.list));
-  else if (v.trim()) parts.push(state.view === "day" ? "My Day · To do quick" : "To do quick");
+  else if (v.trim()) parts.push(state.view === "day" ? tl("myDayQuick") : "To do quick");
   if (q.due) parts.push(dueText(q.due).text);
-  if (q.repeat) parts.push(core.repeatText(q.repeat));
+  if (q.repeat) parts.push(repeatName(q.repeat));
   if (q.estimate_min) parts.push(minText(q.estimate_min));
-  if (q.priority) parts.push(`${core.PRIORITY[q.priority]} priority`);
+  if (q.priority) parts.push(priorityText(q.priority));
   $("quick-hint").textContent = v.trim() ? `→ ${parts.join(" · ")}` : "";
 }
 export function quickAdd(e) {
@@ -30,10 +31,10 @@ export function quickAdd(e) {
   if (!q.title) return;
   if (state.view === "day" && !q.day && !q.due) q.day = state.today; // typed on My Day without a date: it is for today
   const t = core.newTask({ ...q, order: Date.now(), day_order: Date.now() }, ctx());
-  change(`Added ${t.title}`, (ts) => [...ts, t]);
+  change(tl("aAddedT", { title: t.title }), (ts) => [...ts, t]);
   input.value = "";
   quickPreview();
-  if (!visible().some((x) => x.id === t.id)) toast(`Added to ${core.listById(t.list).name}.`, { tone: "good", timeout: 2200, action: { label: tl("show"), run: () => { setView(t.list); select(t.id); } } });
+  if (!visible().some((x) => x.id === t.id)) toast(tl("addedToT", { name: core.listById(t.list).name }), { tone: "good", timeout: 2200, action: { label: tl("show"), run: () => { setView(t.list); select(t.id); } } });
   else select(t.id);
 }
 
@@ -47,7 +48,7 @@ export async function listDialog(id = null, parent = null) {
   const parents = core.listTree().filter(({ list }) => !blocked.has(list.id));
   const cur = l?.parent ?? parent;
   const hue = l?.hue ?? HUES[core.LISTS.length % HUES.length];
-  const repeatOpts = [["", "No"], ["day", tl("everyDay")], ["weekdays", tl("everyWeekday")], ["week", tl("everyWeek")], ["month", tl("everyMonth")]];
+  const repeatOpts = [["", tl("noL")], ["day", tl("everyDay")], ["weekdays", tl("everyWeekday")], ["week", tl("everyWeek")], ["month", tl("everyMonth")]];
   const opt = (v, txt, sel) => html`<option value="${v}" ?selected=${v === sel}>${txt}</option>`;
   const done = ask({
     title: l ? tl("editNameT", { name: l.name }) : tl("newListT"), ok: l ? tl("save") : tl("createT"), cancel: tl("cancel"),
@@ -58,7 +59,7 @@ export async function listDialog(id = null, parent = null) {
       <div class="field" data-colour ?hidden=${cur}><span class="field__label">${tl("colourListsInsideGetShades")}</span><div class="pl-swatches" role="radiogroup">${HUES.map((h) => html`<label class="pl-swatch list-hue" ${sty(`--h:${h}`)} title="${tl("hueNT", { h })}"><input type="radio" name="hue" value="${h}" ?checked=${h === hue} aria-label="${tl("colourNT", { h })}"></label>`)}
         <label class="pl-swatch pl-swatch--any list-hue" title="${tl("anyHue")}"><input type="range" name="huefine" min="0" max="359" value="${hue}" aria-label="${tl("anyColour")}"></label></div></div>
       <div class="ui-cols ui-cols--tight ui-cols--pairs">
-        <label class="field"><span class="field__label">${tl("priority")}</span><select class="select" name="priority">${core.PRIORITY.map((x, i) => opt(String(i), x, String(l?.priority || 0)))}</select></label>
+        <label class="field"><span class="field__label">${tl("priority")}</span><select class="select" name="priority">${core.PRIORITY.map((_, i) => opt(String(i), priName(i), String(l?.priority || 0)))}</select></label>
         <label class="field"><span class="field__label">${tl("newTasksRepeat")}</span><select class="select" name="repeat">${repeatOpts.map(([v, x]) => opt(v, x, l?.repeat?.every || ""))}</select></label>
       </div>
       <p class="small muted">${tl("listsCanHoldListsAs")}</p>
@@ -95,12 +96,12 @@ export async function listDialog(id = null, parent = null) {
   const name = f("name").value.replace(/\s+/g, " ").trim().slice(0, 40);
   if (!name) { toast(tl("enterAName"), { tone: "warn" }); return; }
   const vals = { name, parent: f("parent").value || null, hue: Number(f("huefine").value), priority: Number(f("priority").value), repeat: f("repeat").value ? { every: f("repeat").value, n: 1 } : null };
-  if (l) changeLists(`List ${name}`, (ls) => ls.map((x) => (x.id === l.id ? { ...x, ...vals, short: x.name === name ? x.short : undefined } : x)));
+  if (l) changeLists(tl("aListT", { name }), (ls) => ls.map((x) => (x.id === l.id ? { ...x, ...vals, short: x.name === name ? x.short : undefined } : x)));
   else {
     let nid = core.slug(name) || "list", n = 2;
     while (core.listById(nid) || ["day", "week", "done", "trash"].includes(nid)) nid = `${core.slug(name) || "list"}-${n++}`;
     const order = Math.max(0, ...core.childrenOf(vals.parent).map((x) => x.order || 0)) + 1;
-    changeLists(`New list ${name}`, (ls) => [...ls, { id: nid, ...vals, order }]);
+    changeLists(tl("aNewListT", { name }), (ls) => [...ls, { id: nid, ...vals, order }]);
     if (vals.parent) { state.collapsed.delete(vals.parent); store.set("collapsed", [...state.collapsed]); }
     setView(nid);
   }
@@ -111,7 +112,7 @@ function moveList(id, step) {
   if (j < 0 || j >= sib.length) return;
   const ids = sib.map((x) => x.id);
   [ids[i], ids[j]] = [ids[j], ids[i]];
-  changeLists(`Moved ${l.name}`, (ls) => ls.map((x) => (ids.includes(x.id) ? { ...x, order: ids.indexOf(x.id) + 1 } : x)));
+  changeLists(tl("aMovedListT", { name: l.name }), (ls) => ls.map((x) => (ids.includes(x.id) ? { ...x, order: ids.indexOf(x.id) + 1 } : x)));
 }
 async function deleteList(id) {
   const l = core.listById(id);
@@ -121,9 +122,9 @@ async function deleteList(id) {
   const kids = core.childrenOf(id).length;
   const n = state.tasks.filter((t) => t.list === id && !t.deleted_at).length;
   const toName = core.listById(to)?.name || "To do quick";
-  if (!(await ask({ title: `Delete ${l.name}?`, tone: "danger", ok: tl("deleteList"),
-    text: `${n ? `${n > 1 ? `Its ${n} tasks move` : "Its task moves"} to ${toName}. ` : ""}${kids ? `The ${kids} list${kids > 1 ? "s" : ""} inside move up one level. ` : ""}You can undo this (Ctrl+Z).` }))) return;
-  changeLists(`Deleted list ${l.name}`, (ls) => ls.filter((x) => x.id !== id).map((x) => (x.parent === id ? { ...x, parent: l.parent || null } : x)),
+  if (!(await ask({ title: tl("deleteNameQ", { name: l.name }), tone: "danger", ok: tl("deleteList"),
+    text: [n ? tl("tasksMoveT", { n, to: toName }) : "", kids ? tl("listsMoveUpT", { n: kids }) : "", tl("youCanUndo")].filter(Boolean).join(" ") }))) return;
+  changeLists(tl("aDeletedListT", { name: l.name }), (ls) => ls.filter((x) => x.id !== id).map((x) => (x.parent === id ? { ...x, parent: l.parent || null } : x)),
     (ts) => ts.map((t) => (t.list === id ? { ...t, list: to, updated: new Date().toISOString() } : t)));
   if (state.view === id) setView(to);
 }
@@ -138,8 +139,8 @@ export async function filterDialog(id = null) {
       <div class="field"><span class="field__label">${tl("listsEachWithTheLists")}</span>
         <div class="pl-checks">${core.listTree().map(({ list: l, depth }) => html`<label class="pl-checkrow list-hue" ${sty(`${core.colorStyle(l.id)};--depth:${depth}`)}><input type="checkbox" name="lists" value="${l.id}" ?checked=${f.lists.includes(l.id)}><span class="pl-nav__dot"></span>${l.name}</label>`)}</div></div>
       <div class="ui-cols ui-cols--tight ui-cols--pairs">
-        <label class="field"><span class="field__label">${tl("priorityAtLeast")}</span><select class="select" name="minPriority">${core.PRIORITY.map((x, i) => opt(String(i), i ? x : "Any", String(f.minPriority)))}</select></label>
-        <label class="field"><span class="field__label">${tl("when")}</span><select class="select" name="when">${Object.entries(core.WHEN).map(([k, x]) => opt(k, x, f.when))}</select></label>
+        <label class="field"><span class="field__label">${tl("priorityAtLeast")}</span><select class="select" name="minPriority">${core.PRIORITY.map((_, i) => opt(String(i), i ? priName(i) : tl("anyPriority"), String(f.minPriority)))}</select></label>
+        <label class="field"><span class="field__label">${tl("when")}</span><select class="select" name="when">${Object.keys(core.WHEN).map((k) => opt(k, whenName(k), f.when))}</select></label>
       </div>
       <label class="field"><span class="field__label">${tl("wordsOptional")}</span><input class="input" name="q" maxlength="100" value="${f.q}" placeholder="${tl("eGVergadering")}"></label>
       ${id ? html`<div class="cluster"><span class="grow"></span><button type="button" class="btn btn--ghost btn--sm pl-act--danger" data-del>${tl("deleteFilter")}</button></div>` : ""}
@@ -152,19 +153,19 @@ export async function filterDialog(id = null) {
   d.addEventListener("click", (e) => { if (/** @type {any} */ (e.target).closest("[data-del]")) { del = true; dismiss(d); } }, { signal: ac.signal });
   const ok = await done;
   if (del) {
-    changeFilters(`Deleted filter ${f.name}`, (fs) => fs.filter((x) => x.id !== id));
+    changeFilters(tl("aDeletedFilterT", { name: f.name }), (fs) => fs.filter((x) => x.id !== id));
     if (state.view === `f:${id}`) setView("day");
-    toast(`Filter “${f.name}” deleted. Your tasks are untouched.`, { tone: "info", action: { label: tl("undo"), run: () => history.undo() } });
+    toast(tl("filterDeletedT", { name: f.name }), { tone: "info", action: { label: tl("undo"), run: () => history.undo() } });
     return;
   }
   if (!ok) return;
   const name = /** @type {any} */ (d).querySelector("[name=name]").value.replace(/\s+/g, " ").trim().slice(0, 40);
   if (!name) { toast(tl("enterAName"), { tone: "warn" }); return; }
   const vals = { name, lists: [...d.querySelectorAll("[name=lists]:checked")].map((x) => /** @type {any} */ (x).value), minPriority: Number(/** @type {any} */ (d).querySelector("[name=minPriority]").value), when: /** @type {any} */ (d).querySelector("[name=when]").value, q: /** @type {any} */ (d).querySelector("[name=q]").value.trim() };
-  if (id) return changeFilters(`Filter ${name}`, (fs) => fs.map((x) => (x.id === id ? { ...x, ...vals } : x)));
+  if (id) return changeFilters(tl("aFilterT", { name }), (fs) => fs.map((x) => (x.id === id ? { ...x, ...vals } : x)));
   let nid = core.slug(name) || "filter", n = 2;
   while (core.filterById(nid)) nid = `${core.slug(name) || "filter"}-${n++}`;
-  changeFilters(`New filter ${name}`, (fs) => [...fs, { id: nid, ...vals }]);
+  changeFilters(tl("aNewFilterT", { name }), (fs) => [...fs, { id: nid, ...vals }]);
   setView(`f:${nid}`);
 }
 
@@ -173,7 +174,7 @@ export async function profileDialog({ create = false } = {}) {
   const p = create ? null : state.profiles.find((x) => x.id === state.profile);
   const others = state.profiles.filter((x) => x.id !== p?.id);
   const done = ask({
-    title: create ? "New person" : "Your profile", ok: create ? "Create" : tl("save"), cancel: tl("close"),
+    title: tl(create ? "newPersonT" : "yourProfile"), ok: create ? tl("createT") : tl("save"), cancel: tl("close"),
     html: html`<div class="stack">
       ${others.length || !create ? html`<div><p class="small muted">${tl("switchTo")}</p><div class="profile-list">${others.map((x) => html`<button type="button" class="profile-chip" data-switch="${x.id}"><span class="avatar">${avatarHtml(x)}</span>${x.name}</button>`)}
         ${create ? "" : html`<button type="button" class="profile-chip profile-chip--new" data-new>${tl("newPerson")}</button>`}</div></div>` : ""}
@@ -204,7 +205,7 @@ export async function profileDialog({ create = false } = {}) {
     if (/** @type {any} */ (e.target).closest("[data-delete]")) {
       d.close();
       setTimeout(async () => {
-        if (!(await ask({ title: `Remove ${p.name}?`, text: tl("thePersonLeavesTheList"), ok: tl("remove"), tone: "danger" }))) return;
+        if (!(await ask({ title: tl("removeNameQ", { name: p.name }), text: tl("thePersonLeavesTheList"), ok: tl("remove"), tone: "danger" }))) return;
         try {
           const r = await api("api/profiles", { action: "delete", id: p.id });
           await switchProfile(r.active);
@@ -220,7 +221,7 @@ export async function profileDialog({ create = false } = {}) {
     const id = create ? r.active : p.id;
     if (picked) await api("api/avatar", { id, dataUrl: picked });
     await switchProfile(id);
-    toast(create ? `Welcome, ${name}.` : "Saved.", { tone: "good" });
+    toast(create ? tl("welcomeT", { name }) : tl("savedT"), { tone: "good" });
   } catch (err) { toast(err.message, { tone: "bad" }); }
 }
 async function switchProfile(id) {

@@ -1,5 +1,5 @@
 // Local server for Planner. Node built-ins and the shared helpers only.
-// Data lives in data/ (git-ignored):
+// Data lives in the PersonalSuite data folder (shared/node/userdir.mjs), never in the repository:
 //   profiles.json                       who uses it, with their picture
 //   profiles/<id>/tasks.json            the tasks (schema in js/core.mjs)
 //   profiles/<id>/events.jsonl          append-only history of every change (create, update, purge), for audit,
@@ -21,6 +21,7 @@ import { writeAtomic, readJsonFile } from "../../shared/node/files.mjs";
 import { randomBytes } from "node:crypto";
 import { cleanTask, cleanLists, cleanFilters, diffTasks, purgeTrash, toICS, setLists, parseICS, expandEvents, isoDay, addDays } from "./js/core.mjs";
 import { demoData } from "./js/demo.mjs";
+import { applyPatch } from "./js/patch.mjs";
 import { secretStore } from "./lib/secrets.mjs";
 import { staticRel } from "./lib/static.mjs";
 import { calendarUrl, fetchCalendar } from "./lib/calendar.mjs";
@@ -28,8 +29,7 @@ import { appendEvents, tailEvents, clampLimit } from "./lib/eventlog.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const SHARED = resolve(ROOT, "..", "..", "shared");
-const LEGACY_DATA = join(ROOT, "data");
-const DATA = userDataDir({ suite: "PersonalSuite", app: "planner", legacy: LEGACY_DATA });   // your data lives in your AppData (PersonalSuite); the old folder is only copied from, once
+const DATA = userDataDir({ suite: "PersonalSuite", app: "planner" });   // your data lives in your PersonalSuite data folder (shared/node/userdir.mjs)
 const STORE = { suite: "PersonalSuite", app: "planner", dir: DATA }; startMirror(STORE);
 const PROFILES = join(DATA, "profiles.json");
 const PDIR = join(DATA, "profiles");
@@ -87,9 +87,10 @@ const writeData = (id, body) => serial(async () => {
   const before = await readData(id);
   const last = lastWrite.get(id), own = !!body.writer && last?.writer === body.writer && last?.saved === before.saved;
   if (before.saved && body.base !== before.saved && !own) throw httpError(409, "Changed somewhere else; reloading.");
-  if (body.tasks.length > 20000) throw httpError(413, "Too many tasks (over 20000); empty the bin or remove old ones.");
+  const all = Array.isArray(body.tasks) ? body.tasks : applyPatch(before.tasks, body.changed, body.removed);
+  if (all.length > 20000) throw httpError(413, "Too many tasks (over 20000); empty the bin or remove old ones.");
   const lists = setLists(Array.isArray(body.lists) ? cleanLists(body.lists) : before.lists);
-  const tasks = purgeTrash(body.tasks.map(cleanTask).filter(Boolean));
+  const tasks = purgeTrash(all.map(cleanTask).filter(Boolean));
   const changes = diffTasks(before.tasks, tasks);
   if (JSON.stringify(before.lists) !== JSON.stringify(lists)) changes.push({ op: "lists", id: "-", title: `${lists.length} lists` });
   const filters = Array.isArray(body.filters) ? cleanFilters(body.filters) : before.filters;
@@ -174,12 +175,12 @@ export const apiRoutes = createRouteTable()
     const data = prof ? await readData(prof.id) : { lists: cleanLists(null), filters: cleanFilters(undefined), tasks: [] };
     return send(res, 200, { profiles: db.profiles, profile: prof?.id || null, ...data });
   } })
-  .add({ method: "POST", path: "/api/tasks", limit: 4 * 1024 * 1024, body: OBJ(["profile", "tasks", "base", "writer", "lists", "filters", "label"]), summary: "Save the whole task list of a profile (every task is checked, 30 days of trash kept).", handler: async (req, res, c) => {
-    // the page sends the whole list (small), the server checks every task, keeps 30 days of trash and logs what changed
+  .add({ method: "POST", path: "/api/tasks", limit: 4 * 1024 * 1024, body: OBJ(["profile", "tasks", "changed", "removed", "base", "writer", "lists", "filters", "label"]), summary: "Save a profile's tasks: the changed and removed ones, or the whole list (every task is checked, 30 days of trash kept).", handler: async (req, res, c) => {
+    // the page sends what changed since its last save, the server checks every task, keeps 30 days of trash and logs what changed
     const body = c.body;
     const db = await readProfiles();
     if (!db.profiles.some((x) => x.id === body.profile)) return send(res, 400, { error: "Pick or create a profile first" });
-    if (!Array.isArray(body.tasks)) return send(res, 400, { error: "Bad task list" });
+    if (!Array.isArray(body.tasks) && !(Array.isArray(body.changed) && Array.isArray(body.removed))) return send(res, 400, { error: "Bad task list" });
     return send(res, 200, await writeData(body.profile, body));
   } })
   .add({ method: "GET", path: "/api/settings", summary: "A profile's calendar link state and feed link.", handler: settingsRoute })
