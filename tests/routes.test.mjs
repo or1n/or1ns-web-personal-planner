@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { apiRoutes } from "../server.mjs";
+import "./temp-root.mjs";
+const { apiRoutes } = await import("../server.mjs");
 
 test("planner API is a route table with a validator on every write", () => {
   const rows = apiRoutes.list();

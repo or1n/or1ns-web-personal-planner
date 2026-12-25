@@ -6,8 +6,9 @@ import { initTooltips } from "/shared/js/tooltip.mjs";
 import { toast, initFeedback } from "/shared/js/feedback.mjs";
 import { ask } from "/shared/js/dialog.mjs";
 import { initReorder } from "/shared/js/drag.mjs";
-import { $, ROW, api, pending, saveLabel, saveTimer, saving, state, store } from "./app-state.mjs";
-import { byId, change, history, moveTo, planTask, prolong, purgeTask, reorder, restoreTask, setPct, stepAct, toggleDay, toggleDone, trashTask, update } from "./app-changes.mjs";
+import { $, ROW, api, bindUnload, flush, state, store } from "./app-state.mjs";
+import { exportData, mergeImport } from "./transfer.mjs";
+import { byId, canReorder, change, changeAll, history, moveTo, planTask, prolong, purgeTask, reorder, restoreTask, setPct, stepAct, toggleDay, toggleDone, trashTask, update } from "./app-changes.mjs";
 import { render, renderDetail, renderList, renderNav, renderWeek, select, setView } from "./app-draw.mjs";
 import { filterDialog, listDialog, profileDialog, quickAdd, quickPreview } from "./app-lists.mjs";
 import { calendarDialog } from "./app-calendar.mjs";
@@ -21,7 +22,7 @@ export function download(name, text, type) {
 }
 const KEYS = [["N or /", tl("addATask")], ["0 – 9", "My Day, then each list"], ["W", "The week: drag tasks onto days"], ["↑ ↓ or J K", "Select a task"], ["Enter", "Open its details"], ["F2", "Rename in the list"], ["X or Space", "Done / not done"], ["T", "Add to or remove from My Day"], ["P · Shift+P", "Later: tomorrow · next week"], ["[ ]", "Progress −10% · +10%"], ["R", "Repeat: none, day, weekday, week, month"], ["!", "Priority: none, low, medium, high"], ["F", tl("searchAllLists")], ["Alt+↑ ↓", "Move up or down"], [tl("delete"), "Move to the bin (in the bin: delete for good)"], ["U", "Restore from the bin"], ["Ctrl+Z · Ctrl+Y", "Undo · redo"], ["Esc", "Close the details"], ["?", "This list"]];
 const QUICK = [["#vault", "list, by the start of its name (#mil, #pv, #eng, #bc, #mono, #shop…)"], ["!1 · !2 · !3", "priority high · medium · low"], ["today · tomorrow · fri · 2026-12-24", "due date (today also puts it on My Day)"], ["every day · weekdays · weekly · monthly · every 2 weeks", "repeat"], ["~30m · ~1h30m", "estimate"]];
-const showKeys = () => ask({ title: tl("keyboardAndQuickAdd"), ok: tl("close"), cancel: "", wide: true, html: html`<dl class="pl-keys">${KEYS.map(([k, v]) => html`<dt><kbd class="kbd">${k}</kbd></dt><dd>${v}</dd>`)}</dl>
+export const showKeys = () => ask({ title: tl("keyboardAndQuickAdd"), ok: tl("close"), cancel: "", wide: true, html: html`<dl class="pl-keys">${KEYS.map(([k, v]) => html`<dt><kbd class="kbd">${k}</kbd></dt><dd>${v}</dd>`)}</dl>
   <h3 class="small" ${sty("margin-top:1rem")}>${tl("quickAddUnderstands")}</h3><dl class="pl-keys">${QUICK.map(([k, v]) => html`<dt><code>${k}</code></dt><dd>${v}</dd>`)}</dl>` });
 export async function menuAction(act) {
   $("more-menu").hidden = true;
@@ -29,19 +30,21 @@ export async function menuAction(act) {
   if (act === "keys") return showKeys();
   if (act === "calendar") return calendarDialog();
   if (act === "ics") {
-    await saving;
-    location.href = `/api/calendar.ics?profile=${encodeURIComponent(state.profile)}`;
+    await flush();
+    location.href = `api/calendar.ics?profile=${encodeURIComponent(state.profile)}`;
     toast(tl("calendarFileSavedImportIt"), { tone: "good", timeout: 9000 });
     return;
   }
   if (act === "export") {
     const p = state.profiles.find((x) => x.id === state.profile);
-    download(`planner-${p.id}-${state.today}.json`, JSON.stringify({ app: "planner", schema: core.SCHEMA, exported: new Date().toISOString(), profile: p.name, tasks: state.tasks }, null, 2), "application/json");
+    download(`planner-${p.id}-${state.today}.json`, JSON.stringify(exportData(p.name, state), null, 2), "application/json");
     return;
   }
   if (act === "import") return $("import-file").click();
   if (act === "history") {
-    const { events } = await api(`/api/events?profile=${encodeURIComponent(state.profile)}&limit=300`);
+    let events;
+    try { ({ events } = await api(`api/events?profile=${encodeURIComponent(state.profile)}&limit=300`)); }
+    catch (e) { toast(e.message, { tone: "bad" }); return; }
     const opName = { create: "Added", update: "Changed", purge: "Deleted" };
     return ask({ title: tl("changeHistory"), ok: tl("close"), cancel: "", wide: true, html: events.length
       ? html`<p class="small muted">${tl("everyChangeIsKeptIn")}${state.profile}/events.jsonl.</p><ul class="pl-history">${events.map((e) => html`<li><span class="muted">${new Date(e.at).toLocaleString("en-GB", { dateStyle: "short", timeStyle: "short" })}</span><span>${opName[e.op] || e.op}</span><span>${e.title}${e.fields ? html` <span class="muted">· ${Object.keys(e.fields).join(", ")}</span>` : ""}</span></li>`)}</ul>`
@@ -50,17 +53,9 @@ export async function menuAction(act) {
 }
 async function importFile(file) {
   try {
-    const data = JSON.parse(await file.text());
-    const incoming = (Array.isArray(data) ? data : data.tasks || []).map(core.cleanTask).filter(Boolean);
-    if (!incoming.length) throw new Error("No tasks found in that file.");
-    const mine = new Map(state.tasks.map((t) => [t.id, t]));
-    let added = 0, newer = 0;
-    for (const t of incoming) {
-      const m = mine.get(t.id);
-      if (!m) { mine.set(t.id, t); added++; } else if (t.updated > m.updated) { mine.set(t.id, t); newer++; }
-    }
-    change(`Imported ${file.name}`, () => [...mine.values()]);
-    toast(`Imported: ${added} new, ${newer} updated, ${incoming.length - added - newer} already up to date.`, { tone: "good" });
+    const r = mergeImport(JSON.parse(await file.text()), state);
+    changeAll(`Imported ${file.name}`, r);
+    toast(`Imported: ${r.added} new, ${r.newer} updated, ${r.total - r.added - r.newer} already up to date.`, { tone: "good" });
   } catch (e) { toast(`Import failed: ${e.message}`, { tone: "bad" }); }
 }
 
@@ -116,7 +111,7 @@ export function bind() {
   $("nav").addEventListener("dragover", (e) => { const b = navTarget(e); if (!b) return; e.preventDefault(); $("nav").querySelectorAll(".is-over").forEach((x) => x !== b && x.classList.remove("is-over")); b.classList.add("is-over"); });
   $("nav").addEventListener("dragleave", (e) => /** @type {any} */ (e.target).closest?.("[data-view]")?.classList.remove("is-over"));
   $("nav").addEventListener("drop", (e) => { const b = navTarget(e); if (!b) return; e.preventDefault(); b.classList.remove("is-over"); moveTo(e.dataTransfer.getData(ROW), b.dataset.view); });
-  initReorder($("list"), { row: ".pl-task", key: "key", onMove: reorder, enabled: () => !["trash", "done"].includes(state.view) });
+  initReorder($("list"), { row: ".pl-task", key: "key", onMove: reorder, enabled: canReorder });
 
   $("list").addEventListener("click", (e) => onListClick(e));
   $("suggest-list").addEventListener("click", (e) => onListClick(e, { compact: true }));
@@ -211,6 +206,7 @@ export function bind() {
       e.preventDefault();
       const v = /** @type {any} */ (e.target).value.trim();
       if (!v) return;
+      /** @type {any} */ (e.target).value = "";
       stepAct(state.sel, "added a step", (x, now) => core.addStep(x, v, now));
       $("detail").querySelector("[data-step-new]")?.focus();
     }
@@ -223,18 +219,11 @@ export function bind() {
   $("import-file").addEventListener("change", (e) => { if (/** @type {any} */ (e.target).files[0]) importFile(/** @type {any} */ (e.target).files[0]); /** @type {any} */ (e.target).value = ""; });
   $("profile-btn").addEventListener("click", () => profileDialog());
 
-  // keyboard: everything without the mouse (not while typing, not with a dialog open)
-
   // a new day: My Day moves on by itself
   setInterval(() => {
     const d = core.isoDay();
     if (d !== state.today) { state.today = d; render(); }
     else if (state.view === "day" && !state.editing && document.visibilityState === "visible" && !document.activeElement?.closest?.("#detail, #list")) renderList(); // times follow the clock
   }, 60000);
-  // closing the tab within the save delay still saves (keepalive outlives the page)
-  addEventListener("pagehide", () => {
-    if (!pending) return;
-    clearTimeout(saveTimer);
-    fetch("/api/tasks", { method: "POST", keepalive: true, headers: { "content-type": "application/json", "x-planner-app": "1" }, body: JSON.stringify({ profile: state.profile, base: state.saved, lists: state.lists, filters: state.filters, tasks: state.tasks, label: saveLabel }) });
-  });
+  bindUnload();
 }

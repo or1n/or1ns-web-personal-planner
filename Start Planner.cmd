@@ -1,5 +1,6 @@
 @echo off
 title Planner
-rem Planner lives in the Personal suite (port 8780): open its page, then start the suite.
-if /i not "%~1"=="/noopen" start "" http://localhost:8780/planner/
-call "%~dp0..\..\personal\tray\Start Personal.cmd" /noopen
+rem Planner lives in the Personal suite (port 8780): start the suite; it opens the page once it answers.
+set "PAGE=planner"
+if /i "%~1"=="/noopen" set "PAGE=/noopen"
+call "%~dp0..\..\personal\tray\Start Personal.cmd" %PAGE%

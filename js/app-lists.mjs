@@ -4,7 +4,7 @@ import { html, sty } from "/shared/js/view.mjs";
 import { toast } from "/shared/js/feedback.mjs";
 import { ask } from "/shared/js/dialog.mjs";
 import { trimImage } from "/shared/js/image.mjs";
-import { $, api, load, saving, state, store } from "./app-state.mjs";
+import { $, api, flush, load, state, store, unsaved } from "./app-state.mjs";
 import { byId, change, changeFilters, changeLists, ctx, dueText, history, minText, update, visible } from "./app-changes.mjs";
 import { avatarHtml, render, renderProfile, select, setView } from "./app-draw.mjs";
 import { loadEvents, loadSettings } from "./app-calendar.mjs";
@@ -98,7 +98,7 @@ export async function listDialog(id = null, parent = null) {
   if (l) changeLists(`List ${name}`, (ls) => ls.map((x) => (x.id === l.id ? { ...x, ...vals, short: x.name === name ? x.short : undefined } : x)));
   else {
     let nid = core.slug(name) || "list", n = 2;
-    while (core.listById(nid) || ["day", "done", "trash"].includes(nid)) nid = `${core.slug(name) || "list"}-${n++}`;
+    while (core.listById(nid) || ["day", "week", "done", "trash"].includes(nid)) nid = `${core.slug(name) || "list"}-${n++}`;
     const order = Math.max(0, ...core.childrenOf(vals.parent).map((x) => x.order || 0)) + 1;
     changeLists(`New list ${name}`, (ls) => [...ls, { id: nid, ...vals, order }]);
     if (vals.parent) { state.collapsed.delete(vals.parent); store.set("collapsed", [...state.collapsed]); }
@@ -116,7 +116,8 @@ function moveList(id, step) {
 async function deleteList(id) {
   const l = core.listById(id);
   if (core.LISTS.length < 2) { toast(tl("keepAtLeastOneList"), { tone: "warn" }); return; }
-  const to = l.parent || (id === "quick" ? core.LISTS.find((x) => x.id !== id && !x.parent).id : "quick");
+  const others = core.LISTS.filter((x) => x.id !== id);
+  const to = (core.listById(l.parent) || others.find((x) => x.id === "quick") || others.find((x) => !x.parent) || others[0]).id;
   const kids = core.childrenOf(id).length;
   const n = state.tasks.filter((t) => t.list === id && !t.deleted_at).length;
   const toName = core.listById(to)?.name || "To do quick";
@@ -204,8 +205,10 @@ export async function profileDialog({ create = false } = {}) {
       d.close();
       setTimeout(async () => {
         if (!(await ask({ title: `Remove ${p.name}?`, text: tl("thePersonLeavesTheList"), ok: tl("remove"), tone: "danger" }))) return;
-        const r = await api("/api/profiles", { action: "delete", id: p.id });
-        await switchProfile(r.active);
+        try {
+          const r = await api("api/profiles", { action: "delete", id: p.id });
+          await switchProfile(r.active);
+        } catch (err) { toast(err.message, { tone: "bad" }); }
       }, 50);
     }
   }, { signal: ac.signal });
@@ -213,16 +216,17 @@ export async function profileDialog({ create = false } = {}) {
   const name = /** @type {any} */ (d).querySelector("[name=name]").value.trim();
   if (!name) { toast(tl("enterAName"), { tone: "warn" }); return; }
   try {
-    const r = await api("/api/profiles", { action: create ? "create" : "rename", id: p?.id, name });
+    const r = await api("api/profiles", { action: create ? "create" : "rename", id: p?.id, name });
     const id = create ? r.active : p.id;
-    if (picked) await api("/api/avatar", { id, dataUrl: picked });
+    if (picked) await api("api/avatar", { id, dataUrl: picked });
     await switchProfile(id);
     toast(create ? `Welcome, ${name}.` : "Saved.", { tone: "good" });
   } catch (err) { toast(err.message, { tone: "bad" }); }
 }
 async function switchProfile(id) {
-  await saving;
-  if (id) await api("/api/profiles", { action: "select", id });
+  await flush();
+  if (unsaved()) { toast(tl("notSavedRetrying"), { tone: "bad" }); return; }
+  if (id) await api("api/profiles", { action: "select", id });
   await load(id);
   history.reset();
   renderProfile();

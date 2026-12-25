@@ -177,7 +177,8 @@ export function prolong(t, days = 1, { now = new Date(), today = isoDay(now) } =
 
 export const setProgress = (t, p, now = new Date()) => {
   const progress = Math.max(0, Math.min(100, Math.round(Number(p) || 0)));
-  return progress >= 100 && !t.repeat ? touch(t, { progress, done_at: now.toISOString() }, now) : touch(t, { progress }, now);
+  if (progress >= 100 && !t.repeat) return touch(t, { progress, done_at: now.toISOString() }, now);
+  return touch(t, { progress, ...(t.done_at ? { done_at: null, actual_min: null } : {}) }, now);
 };
 // ---------- checklist steps: { id, text, done }; with steps, progress follows the ticked share ----------
 export function setSteps(t, steps, now = new Date()) {
@@ -330,7 +331,7 @@ export function dayProgress(tasks, today) {
   let open = 0, done = 0, partial = 0;
   for (const t of tasks) {
     if (t.deleted_at) continue;
-    if (t.done_at?.slice(0, 10) === today || (t.log || []).some((l) => l.done === today)) { done++; continue; }
+    if ((t.done_at && isoDay(new Date(t.done_at)) === today) || (t.log || []).some((l) => l.done === today)) { done++; continue; }
     if (isOnDay(t, today)) { open++; partial += (t.progress || 0) / 100; }
   }
   const total = open + done;

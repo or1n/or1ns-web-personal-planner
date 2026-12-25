@@ -38,9 +38,9 @@ export function parseQuick(text, { today = isoDay(), list = null } = {}) {
   take(/\s(tomorrow|tmr|tom)(?=\s)/i, () => { out.due = addDays(today, 1); });
   take(/\s(next\s+week)(?=\s)/i, () => { out.due = addDays(today, 7); });
   take(/\s(\d{4}-\d{2}-\d{2})(?=\s)/, (_, d) => { out.due = d; });
-  take(/\s(mon|tue|wed|thu|fri|sat|sun)[a-z]*(?=\s)/i, (_, d) => {
+  take(/\s(mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)(?=\s)/i, (_, d) => {
     let x = addDays(today, 1);
-    while (DAYS[weekday(x)] !== d.toLowerCase()) x = addDays(x, 1);
+    while (DAYS[weekday(x)] !== d.slice(0, 3).toLowerCase()) x = addDays(x, 1);
     out.due = x;
   });
   out.title = s.replace(/\u0000(\d+)\u0000/g, (_, i) => keep[i]).replace(/\s+/g, " ").trim();

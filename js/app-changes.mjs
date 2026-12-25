@@ -29,6 +29,15 @@ export function changeFilters(label, fn) {
   save(label);
   render();
 }
+/** An import: tasks, lists and filters in one undo step. */
+export function changeAll(label, next) {
+  history.record(label);
+  state.lists = core.setLists(next.lists);
+  state.filters = core.setFilters(next.filters);
+  state.tasks = next.tasks;
+  save(label);
+  render();
+}
 export const byId = (id) => state.tasks.find((t) => t.id === id);
 export const stepAct = (id, label, fn) => { const t = byId(id); if (t) update(id, `${t.title}: ${label}`, (x) => fn(x, new Date())); };
 export function planTask(id, day) {
@@ -78,6 +87,20 @@ export async function purgeTask(id) {
   if (!(await ask({ title: `Delete “${t.title}” for good?`, text: tl("itLeavesTheBinYou"), ok: tl("delete"), tone: "danger" }))) return;
   change(`Deleted ${t.title}`, (ts) => ts.filter((x) => x.id !== id));
 }
+export function cycleRepeat(id) {
+  const order = [null, "day", "weekdays", "week", "month"];
+  const t = byId(id);
+  if (!t) return;
+  const next = order[(order.indexOf(t.repeat?.every ?? null) + 1) % order.length];
+  update(id, `${t.title}: ${next ? core.REPEAT_LABEL[next].toLowerCase() : "no repeat"}`, (x) => ({ ...x, repeat: next ? { every: next, n: 1 } : null, due: next && !x.due ? state.today : x.due, updated: new Date().toISOString() }));
+}
+export function cyclePriority(id) {
+  const t = byId(id);
+  if (!t) return;
+  const p = ((t.priority || 0) + 1) % 4;
+  update(id, `${t.title}: priority`, (x) => ({ ...x, priority: p, updated: new Date().toISOString() }));
+  toast(core.PRIORITY[p], { timeout: 1200 });
+}
 export function moveTo(id, view) {
   const t = byId(id);
   if (!t) return;
@@ -87,7 +110,10 @@ export function moveTo(id, view) {
   update(id, `Moved ${t.title} to ${core.listById(view).name}`, (x) => ({ ...x, list: view, order: Date.now(), updated: new Date().toISOString() }));
   toast(`Moved to ${core.listById(view).name}.`, { tone: "good", timeout: 2000 });
 }
+/** Dragging and Alt+arrows change your own order, so only where that order is what is shown. */
+export const canReorder = () => sortOf() === "manual" && !state.q && !["week", "trash", "done"].includes(state.view) && !state.view.startsWith("f:");
 export function reorder(id, beforeId) {
+  if (!canReorder()) return;
   const key = state.view === "day" ? "day_order" : "order";
   const rows = visible().filter((t) => t.id !== id);
   const at = beforeId ? rows.findIndex((t) => t.id === beforeId) : rows.length;

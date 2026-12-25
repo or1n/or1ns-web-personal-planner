@@ -4,6 +4,7 @@ import { html, svg, nothing } from "/shared/js/view.mjs";
 import { toast } from "/shared/js/feedback.mjs";
 import { VIEWS, history } from "./app-changes.mjs";
 import { render } from "./app-draw.mjs";
+import { createSaver, bindLeave, fitsKeepalive } from "/shared/js/saver.mjs";
 import { t as tl } from "./i18n.mjs";
 
 
@@ -29,39 +30,47 @@ const P = {
 export const icon = (n, cls = "") => html`<svg class=${cls} viewBox="0 0 24 24" aria-hidden="true">${P[n] || nothing}</svg>`;
 
 // ---------- server ----------
-export async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json", "x-planner-app": "1" }, body: JSON.stringify(body) });
+export async function api(path, body, { keepalive = false } = {}) {
+  const r = await fetch(path, body === undefined ? {} : { method: "POST", keepalive, headers: { "content-type": "application/json", "x-planner-app": "1" }, body: typeof body === "string" ? body : JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw Object.assign(new Error(j.error || `Request failed (${r.status})`), { status: r.status, data: j });
   return j;
 }
-// Saves are quiet and batched (250 ms). Each carries `base`, the version this page last saw; if another
+// Saves are quiet and batched (shared/js/saver.mjs). Each carries `base`, the version this page last saw; if another
 // tab changed the data in between, the server answers 409 and the page reloads the latest instead of overwriting it.
-export let saveTimer = 0, saveLabel = "", /** @type {Promise<unknown>} */ saving = Promise.resolve(), pending = false;
-export function save(label) {
-  saveLabel = label;
-  pending = true;
-  clearTimeout(saveTimer);
-  saveTimer = /** @type {any} */ (setTimeout)(flush, 250);
-}
-function flush() {
-  clearTimeout(saveTimer);
-  if (!pending) return saving;
-  pending = false;
-  const label = saveLabel;
-  saving = saving.then(() => api("/api/tasks", { profile: state.profile, base: state.saved, lists: state.lists, filters: state.filters, tasks: state.tasks, label }))
-    .then((r) => { state.saved = r.saved; })
-    .catch(async (e) => {
-      if (e.status !== 409) return toast(`Not saved: ${e.message}`, { tone: "bad" });
-      await load(state.profile);
-      history.reset();
-      render();
-      toast(tl("yourPlannerWasChangedSomewhere"), { tone: "warn", timeout: 6000 });
-    });
-  return saving;
+const writer = Math.random().toString(36).slice(2);
+let label = "";
+const payload = () => JSON.stringify({ profile: state.profile, base: state.saved, writer, lists: state.lists, filters: state.filters, tasks: state.tasks, label });
+const saver = createSaver({
+  delay: 250,
+  retry: { first: 1000, max: 30000 },
+  classify: (e) => (e.status === 409 ? "conflict" : "error"),
+  send: async () => { const body = payload(); state.saved = (await api("api/tasks", body, { keepalive: fitsKeepalive(body) })).saved; },
+  onConflict: async () => {
+    await load(state.profile);
+    history.reset();
+    render();
+    toast(tl("yourPlannerWasChangedSomewhere"), { tone: "warn", timeout: 6000 });
+  },
+  // once per run of failures, not at every try
+  onResult: (result, { error, fails }) => { if (result === "error" && fails === 1) toast(`${tl("notSavedRetrying")}: ${error.message}`, { tone: "bad" }); },
+});
+export function save(what) { label = what; saver.touch(); }
+export const flush = () => saver.flush();
+export const unsaved = () => saver.unsaved;
+/** Closing the tab: a small list is sent with keepalive; a large one cannot be, so the browser asks first. */
+export function bindUnload() {
+  bindLeave({
+    risk: () => saver.unsaved && !fitsKeepalive(payload()),
+    leave: () => {
+      if (!saver.waiting) return;
+      const body = payload();
+      if (fitsKeepalive(body)) api("api/tasks", body, { keepalive: true }).catch(() => {});
+    },
+  });
 }
 export async function load(id) {
-  const s = await api(`/api/state${id ? `?profile=${encodeURIComponent(id)}` : ""}`);
+  const s = await api(`api/state${id ? `?profile=${encodeURIComponent(id)}` : ""}`);
   Object.assign(state, { profiles: s.profiles, profile: s.profile, tasks: s.tasks, lists: core.setLists(s.lists), filters: core.setFilters(s.filters), saved: s.saved, sel: null, editing: null, q: "" });
   if (!VIEWS().some((v) => v.id === state.view)) state.view = "day";
 }

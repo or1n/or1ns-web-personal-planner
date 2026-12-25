@@ -38,9 +38,12 @@ function icsWhen(prop) {
 export function parseICS(text) {
   const lines = String(text || "").replace(/\r\n[ \t]/g, "").replace(/\n[ \t]/g, "").split(/\r?\n/);
   const out = [];
-  let ev = null;
+  let ev = null, nested = 0;
   for (const line of lines) {
-    if (line === "BEGIN:VEVENT") { ev = {}; continue; }
+    if (line === "BEGIN:VEVENT") { ev = {}; nested = 0; continue; }
+    // a VALARM inside the event has its own DESCRIPTION: skip nested parts
+    if (ev && line.startsWith("BEGIN:")) { nested++; continue; }
+    if (nested) { if (line.startsWith("END:")) nested--; continue; }
     if (line === "END:VEVENT") { if (ev) out.push(ev); ev = null; continue; }
     if (!ev) continue;
     const i = line.indexOf(":");
@@ -50,7 +53,7 @@ export function parseICS(text) {
     if (key === "EXDATE") (ev.EXDATE ||= []).push(...value.split(","));
     else ev[key] = { value, params };
   }
-  return out.map((e) => {
+  const events = out.map((e) => {
     const s = icsWhen(e.DTSTART), en = icsWhen(e.DTEND);
     if (!s) return null;
     // an all-day DTEND is exclusive: a one-day event ends the next day
@@ -59,30 +62,60 @@ export function parseICS(text) {
       start: s.day, time: s.time, end: end < s.day ? s.day : end, endTime: en?.time || null, allDay: !s.time,
       location: e.LOCATION ? unescapeICS(e.LOCATION.value).slice(0, 200) : "", notes: e.DESCRIPTION ? unescapeICS(e.DESCRIPTION.value).slice(0, 2000) : "",
       rrule: e.RRULE?.value || null, exdates: (e.EXDATE || []).map((x) => icsWhen({ value: x })?.day).filter(Boolean),
-      status: e.STATUS?.value || "" };
-  }).filter((e) => e && e.status.toUpperCase() !== "CANCELLED");
+      status: e.STATUS?.value || "", recur: e["RECURRENCE-ID"] ? icsWhen(e["RECURRENCE-ID"])?.day : null };
+  }).filter(Boolean);
+  // a moved or cancelled round of a series (RECURRENCE-ID) replaces that day of the series
+  for (const o of /** @type {any[]} */ (events)) {
+    if (!o.recur) continue;
+    for (const m of events) if (m.rrule && !m.recur && m.uid === o.uid) m.exdates.push(o.recur);
+    o.series = o.uid; o.uid = `${o.uid}@${o.recur}`; o.rrule = null;
+  }
+  return events.filter((e) => e.status.toUpperCase() !== "CANCELLED");
 }
-/** Every event day between from and to, repeats expanded (max 400 per series). */
+/** The days of period k of a repeat, and the day that period starts. */
+function period(e, r, every, specs, k) {
+  const on = (d) => !specs || specs.some((s) => s.wd === weekday(d));
+  if (r.FREQ === "DAILY") { const d = addDays(e.start, every * k); return { at: d, days: on(d) ? [d] : [] }; }
+  if (r.FREQ === "WEEKLY") {
+    if (!specs) { const d = addDays(e.start, 7 * every * k); return { at: d, days: [d] }; }
+    const wk = addDays(weekStart(e.start), 7 * every * k);
+    return { at: wk, days: Array.from({ length: 7 }, (_, i) => addDays(wk, i)).filter(on) };
+  }
+  if (r.FREQ === "MONTHLY" && specs) {
+    const first = addMonths(`${e.start.slice(0, 7)}-01`, every * k);
+    const month = Array.from({ length: 31 }, (_, i) => addDays(first, i)).filter((d) => d.slice(0, 7) === first.slice(0, 7));
+    const days = specs.flatMap((s) => { const all = month.filter((d) => weekday(d) === s.wd); return s.n ? all.slice(s.n > 0 ? s.n - 1 : s.n).slice(0, 1) : all; });
+    return { at: first, days: [...new Set(days)].sort() };
+  }
+  // months and years are counted from the start, so the 31st does not drift to the 28th
+  const d = addMonths(e.start, (r.FREQ === "YEARLY" ? 12 : 1) * every * k);
+  return { at: d, days: [d] };
+}
+/** Every event day between from and to, repeats expanded (max 400 shown per series). */
 export function expandEvents(events, from, to) {
   const out = [];
+  const DAYS2 = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
   for (const e of events) {
     if (!e.rrule) { if (e.end >= from && e.start <= to) out.push(e); continue; }
     const r = Object.fromEntries(e.rrule.split(";").map((p) => p.split("=")).map(([k, v]) => [k.toUpperCase(), v]));
     const every = Math.max(1, Number(r.INTERVAL) || 1), until = r.UNTIL ? icsWhen({ value: r.UNTIL })?.day : null, count = Number(r.COUNT) || 0;
-    const DAYS2 = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
-    const byday = r.BYDAY ? r.BYDAY.split(",").map((x) => DAYS2.indexOf(x.slice(-2))).filter((x) => x >= 0) : null;
-    let n = 0, d = e.start, guard = 0;
+    const specs = r.BYDAY ? r.BYDAY.split(",").map((x) => ({ n: Number(x.slice(0, -2)) || 0, wd: DAYS2.indexOf(x.slice(-2)) })).filter((s) => s.wd >= 0) : null;
+    const known = ["DAILY", "WEEKLY", "MONTHLY", "YEARLY"].includes(r.FREQ);
     const len = Math.round((+parseDay(e.end) - +parseDay(e.start)) / 864e5);
-    const emit = (day) => { n++; if (!e.exdates.includes(day) && day <= to && addDays(day, len) >= from) out.push({ ...e, uid: `${e.uid}@${day}`, series: e.uid, start: day, end: addDays(day, len) }); };
-    while (guard++ < 2000 && n < 400 && d <= to && (!until || d <= until) && (!count || n < count)) {
-      if (r.FREQ === "WEEKLY" && byday) {
-        const wk = weekStart(d);
-        for (let i = 0; i < 7; i++) { const x = addDays(wk, i); if (x >= e.start && byday.includes(weekday(x)) && x <= to && (!until || x <= until) && (!count || n < count)) emit(x); }
-        d = addDays(wk, 7 * every);
-        continue;
-      }
-      emit(d);
-      d = r.FREQ === "DAILY" ? addDays(d, every) : r.FREQ === "WEEKLY" ? addDays(d, 7 * every) : r.FREQ === "MONTHLY" ? addMonths(d, every) : r.FREQ === "YEARLY" ? addMonths(d, 12 * every) : "9999-12-31";
+    let n = 0, shown = 0;
+    // n counts every round since the start (for COUNT); only the rounds inside the window count towards the cap
+    const emit = (day) => {
+      n++;
+      if (e.exdates.includes(day) || addDays(day, len) < from) return;
+      shown++;
+      out.push({ ...e, uid: `${e.uid}@${day}`, series: e.uid, start: day, end: addDays(day, len) });
+    };
+    if (!known) { if (e.start <= to) emit(e.start); continue; }
+    for (let k = 0; k < 40000 && shown < 400; k++) {
+      const p = period(e, r, every, specs, k);
+      if (p.at > to || (until && p.at > until)) break;
+      for (const d of p.days) if (d >= e.start && d <= to && (!until || d <= until) && (!count || n < count) && shown < 400) emit(d);
+      if (count && n >= count) break;
     }
   }
   return out.sort((a, b) => a.start.localeCompare(b.start) || (a.time || "").localeCompare(b.time || ""));

@@ -9,7 +9,8 @@
 // Served by the Personal suite only: http://localhost:8780/planner/
 import { shield } from "../../shared/node/guard.mjs";
 import { userDataDir, startMirror, storageRoutes } from "../../shared/node/userdir.mjs";
-import { mkdir, writeFile, appendFile, readFile, rename } from "node:fs/promises";
+import { mkdir, writeFile, readFile, rename } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { send, readJson, serveFile, guard, isSharedAsset } from "../../shared/node/http.mjs";
@@ -17,11 +18,13 @@ import { createRouteTable } from "../../shared/node/route-table.mjs";
 import { s as sc } from "../../shared/node/schema.mjs";
 import { serveAppFile } from "../../shared/node/asset-links.mjs";
 import { writeAtomic, readJsonFile } from "../../shared/node/files.mjs";
-import { lookup } from "node:dns/promises";
 import { randomBytes } from "node:crypto";
 import { cleanTask, cleanLists, cleanFilters, diffTasks, purgeTrash, toICS, setLists, parseICS, expandEvents, isoDay, addDays } from "./js/core.mjs";
 import { demoData } from "./js/demo.mjs";
 import { secretStore } from "./lib/secrets.mjs";
+import { staticRel } from "./lib/static.mjs";
+import { calendarUrl, fetchCalendar } from "./lib/calendar.mjs";
+import { appendEvents, tailEvents, clampLimit } from "./lib/eventlog.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const SHARED = resolve(ROOT, "..", "..", "shared");
@@ -41,8 +44,15 @@ const tasksFile = (id) => join(PDIR, id, "tasks.json");
 const eventsFile = (id) => join(PDIR, id, "events.jsonl");
 const json = (v) => JSON.stringify(v, null, 2) + "\n";
 
+// Only a missing file means "nothing yet". A locked or unreadable one is an error, so it is never overwritten with an empty list.
+async function readStored(file, fallback) {
+  let text;
+  try { text = await readFile(file, "utf8"); } catch (e) { if (e.code === "ENOENT") return fallback; throw e; }
+  try { return JSON.parse(text.replace(/^\uFEFF/, "")); } catch { return readJsonFile(file, fallback); }   // damaged: keeps a .corrupt copy
+}
+
 async function readProfiles() {
-  let db = await readJsonFile(PROFILES, null);
+  let db = await readStored(PROFILES, null);
   if (!db) {
     // first start (a fresh clone has no data): only the shipped example profile jane-doe, added below; your own profile is made in the app
     db = { active: "jane-doe", profiles: [] };
@@ -61,7 +71,7 @@ async function readProfiles() {
 // One file per person: { v, lists, tasks }. A v1 file (no lists) gets the starting lists; its tasks keep their list ids.
 // The rules in core.mjs read the person's lists, so set them before checking tasks (one request at a time per file).
 async function readData(id) {
-  const file = await readJsonFile(tasksFile(id), { tasks: [] });
+  const file = await readStored(tasksFile(id), { tasks: [] });
   const lists = setLists(cleanLists(file.lists));
   return { lists, filters: cleanFilters(file.filters), tasks: (file.tasks || []).map(cleanTask).filter(Boolean), saved: file.saved || null };
 }
@@ -72,18 +82,23 @@ const readTasks = async (id) => (await readData(id)).tasks;
 let queue = Promise.resolve();
 const serial = (fn) => { const p = queue.then(fn, fn); queue = p.catch(() => {}); return p; };
 const httpError = (status, message) => Object.assign(new Error(message), { status });
+const lastWrite = new Map();   // profile -> { saved, writer }: a page's closing save may follow its own save still in flight
 const writeData = (id, body) => serial(async () => {
   const before = await readData(id);
-  if (body.base && before.saved && body.base !== before.saved) throw httpError(409, "Changed somewhere else; reloading.");
+  const last = lastWrite.get(id), own = !!body.writer && last?.writer === body.writer && last?.saved === before.saved;
+  if (before.saved && body.base !== before.saved && !own) throw httpError(409, "Changed somewhere else; reloading.");
+  if (body.tasks.length > 20000) throw httpError(413, "Too many tasks (over 20000); empty the bin or remove old ones.");
   const lists = setLists(Array.isArray(body.lists) ? cleanLists(body.lists) : before.lists);
-  const tasks = purgeTrash(body.tasks.slice(0, 20000).map(cleanTask).filter(Boolean));
+  const tasks = purgeTrash(body.tasks.map(cleanTask).filter(Boolean));
   const changes = diffTasks(before.tasks, tasks);
   if (JSON.stringify(before.lists) !== JSON.stringify(lists)) changes.push({ op: "lists", id: "-", title: `${lists.length} lists` });
   const filters = Array.isArray(body.filters) ? cleanFilters(body.filters) : before.filters;
   if (JSON.stringify(before.filters) !== JSON.stringify(filters)) changes.push({ op: "filters", id: "-", title: `${filters.length} filters` });
   const saved = new Date().toISOString();
   await writeAtomic(tasksFile(id), json({ v: 2, saved, lists, filters, tasks }));
-  if (changes.length) await appendFile(eventsFile(id), changes.map((c) => JSON.stringify({ at: saved, why: str(body.label, 80), ...c })).join("\n") + "\n", "utf8");
+  lastWrite.set(id, { saved, writer: str(body.writer, 40) });
+  if (changes.length) await appendEvents(eventsFile(id), changes.map((c) => ({ at: saved, why: str(body.label, 80), ...c })));
+  await rememberDismissed(id, before.tasks, tasks);
   return { ok: true, count: tasks.length, changes: changes.length, saved };
 });
 
@@ -91,32 +106,29 @@ const writeData = (id, body) => serial(async () => {
 const secrets = secretStore(DATA);
 const pdir = (id) => join(PDIR, id);
 const settingsFile = (id) => join(PDIR, id, "settings.json");
-const readSettings = async (id) => ({ calendarList: "quick", autoImport: false, ...(await readJsonFile(settingsFile(id), {})) });
+const readSettings = async (id) => ({ calendarList: "quick", autoImport: false, dismissed: [], ...(await readStored(settingsFile(id), {})) });
+// calendar tasks removed for good are remembered, so auto-import does not bring them back
+async function rememberDismissed(id, before, after) {
+  const kept = new Set(after.map((t) => t.id));
+  const gone = before.filter((t) => t.ext?.uid && !kept.has(t.id)).map((t) => t.ext.uid);
+  if (!gone.length) return;
+  const set = await readSettings(id);
+  set.dismissed = [...new Set([...set.dismissed, ...gone])].slice(-500);
+  await writeAtomic(settingsFile(id), json(set));
+}
 
 // ---------- a linked calendar (Proton Calendar share link, or any .ics URL), read-only ----------
 const calCache = new Map();
-const PRIVATE_IP = /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|0\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|::1$|::$|f[cd]|fe80)/i;
-async function checkCalendarUrl(raw) {
-  let u;
-  try { u = new URL(String(raw).trim().replace(/^webcal:/i, "https:")); } catch { throw httpError(400, "That is not a link. Paste the full https:// link."); }
-  if (u.protocol !== "https:") throw httpError(400, "Use an https:// link.");
-  // never let the server fetch something on this PC or the local network (SSRF)
-  const { address } = await lookup(u.hostname).catch(() => { throw httpError(400, `Cannot find ${u.hostname}.`); });
-  if (PRIVATE_IP.test(address)) throw httpError(400, "That link points inside this network.");
-  return u.href;
+function asEvents(url, text) {
+  const today = isoDay();
+  return { linked: true, url, at: Date.now(), fetched: new Date().toISOString(), events: expandEvents(parseICS(text), addDays(today, -31), addDays(today, 365)) };
 }
 async function calendarEvents(id, { force = false } = {}) {
   const url = await secrets.get(pdir(id), "calendarUrl");
   if (!url) return { linked: false, events: [] };
   const hit = calCache.get(id);
   if (!force && hit && hit.url === url && Date.now() - hit.at < 10 * 60e3) return hit;
-  const r = await fetch(await checkCalendarUrl(url), { redirect: "error", signal: AbortSignal.timeout(15000), headers: { accept: "text/calendar" } })
-    .catch(() => { throw httpError(502, "The calendar could not be reached."); });
-  if (!r.ok) throw httpError(502, r.status === 404 ? "The calendar link no longer works. Make a new share link." : `The calendar answered ${r.status}.`);
-  const text = (await r.text()).slice(0, 5_000_000);
-  if (!/BEGIN:VCALENDAR/.test(text)) throw httpError(502, "That link did not return a calendar (.ics).");
-  const today = isoDay();
-  const v = { linked: true, url, at: Date.now(), fetched: new Date().toISOString(), events: expandEvents(parseICS(text), addDays(today, -31), addDays(today, 365)) };
+  const v = asEvents(url, await fetchCalendar(url));
   calCache.set(id, v);
   return v;
 }
@@ -133,10 +145,12 @@ const settingsRoute = async (/** @type {any} */ req, /** @type {any} */ res, /**
   const set = await readSettings(id);
   if (b) {
     if ("calendarUrl" in b) {
-      const u = str(b.calendarUrl, 2000).trim();
-      await secrets.set(pdir(id), "calendarUrl", u ? await checkCalendarUrl(u) : null);
-      calCache.delete(id);
-      if (u) await calendarEvents(id, { force: true });
+      // read the new link first: a bad one is not stored
+      const raw = str(b.calendarUrl, 2000).trim();
+      const u = raw ? calendarUrl(raw).href : null;
+      const v = u ? asEvents(u, await fetchCalendar(u)) : null;
+      await secrets.set(pdir(id), "calendarUrl", u);
+      if (v) calCache.set(id, v); else calCache.delete(id);
     }
     if (typeof b.calendarList === "string") set.calendarList = b.calendarList.slice(0, 40);
     if (typeof b.autoImport === "boolean") set.autoImport = b.autoImport;
@@ -148,6 +162,7 @@ const settingsRoute = async (/** @type {any} */ req, /** @type {any} */ res, /**
   return send(res, 200, {
     calendar: { linked: !!cal, host: cal ? new URL(cal).host : null, list: set.calendarList, autoImport: set.autoImport },
     feed: feed ? `/api/feed/${feed}.ics` : null,
+    dismissed: set.dismissed,
   });
 };
 
@@ -159,7 +174,7 @@ export const apiRoutes = createRouteTable()
     const data = prof ? await readData(prof.id) : { lists: cleanLists(null), filters: cleanFilters(undefined), tasks: [] };
     return send(res, 200, { profiles: db.profiles, profile: prof?.id || null, ...data });
   } })
-  .add({ method: "POST", path: "/api/tasks", limit: 4 * 1024 * 1024, body: OBJ(["profile", "tasks"]), summary: "Save the whole task list of a profile (every task is checked, 30 days of trash kept).", handler: async (req, res, c) => {
+  .add({ method: "POST", path: "/api/tasks", limit: 4 * 1024 * 1024, body: OBJ(["profile", "tasks", "base", "writer", "lists", "filters", "label"]), summary: "Save the whole task list of a profile (every task is checked, 30 days of trash kept).", handler: async (req, res, c) => {
     // the page sends the whole list (small), the server checks every task, keeps 30 days of trash and logs what changed
     const body = c.body;
     const db = await readProfiles();
@@ -180,9 +195,7 @@ export const apiRoutes = createRouteTable()
     const q = qOf(c);
     const id = q("profile");
     if (!/^[a-z0-9-]+$/.test(id || "")) return send(res, 400, { error: "Bad profile" });
-    const text = await readFile(eventsFile(id), "utf8").catch(() => "");
-    const lines = text.trim().split("\n").filter(Boolean).slice(-Math.min(1000, Number(q("limit")) || 200));
-    return send(res, 200, { events: lines.map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean).reverse() });
+    return send(res, 200, { events: await tailEvents(eventsFile(id), clampLimit(q("limit"))) });
   } })
   .add({ method: "GET", path: "/api/feed/:token([\\w-]{20,}).ics", summary: "A secret calendar feed link (.ics) of a profile's open tasks.", handler: async (req, res, c) => {
     // a secret link a calendar app can subscribe to (Proton: Add calendar → From URL). It must be reachable by the
@@ -216,7 +229,7 @@ export const apiRoutes = createRouteTable()
       if (body.action === "rename") { const x = find(body.id); if (!x) return send(res, 404, { error: "No such profile" }); x.name = name; }
       else {
         let id = slugId(name) || "person", n = 2;
-        while (find(id)) id = `${slugId(name) || "person"}-${n++}`;
+        while (find(id) || existsSync(join(PDIR, id))) id = `${slugId(name) || "person"}-${n++}`;   // never reuse a folder that holds data
         db.profiles.push({ id, name, avatar: null, created: new Date().toISOString() });
         await mkdir(join(PDIR, id), { recursive: true });
         await writeAtomic(tasksFile(id), json({ v: 2, lists: cleanLists(null), tasks: [] }));
@@ -230,9 +243,10 @@ export const apiRoutes = createRouteTable()
       const x = find(body.id);
       if (!x) return send(res, 404, { error: "No such profile" });
       if (db.profiles.length < 2) return send(res, 400, { error: "Keep at least one profile" });
+      try { await rename(join(PDIR, x.id), join(PDIR, `_removed-${x.id}-${Date.now()}`)); }
+      catch (e) { if (e.code !== "ENOENT") return send(res, 409, { error: "The folder is in use; close what holds it and try again." }); }
       db.profiles = db.profiles.filter((y) => y !== x);
       if (db.active === x.id) db.active = db.profiles[0].id;
-      await rename(join(PDIR, x.id), join(PDIR, `_removed-${x.id}-${Date.now()}`)).catch(() => {});
     } else return send(res, 400, { error: "Unknown action" });
     await writeAtomic(PROFILES, json(db));
     return send(res, 200, { ok: true, profiles: db.profiles, active: db.active });
@@ -278,14 +292,13 @@ export const handler = async (req, res) => {
       if (!isSharedAsset(rel)) return send(res, 403, "Forbidden", "text/plain; charset=utf-8");
       return await serveFile(res, SHARED, rel);
     }
-    let rel = decodeURIComponent(url.pathname).replace(/^\/+/, "");
-    if (!rel || rel.endsWith("/")) rel += "index.html";
-    if (/^(data|tests|lib|node_modules)\//.test(rel) || /^package(-lock)?\.json$/.test(rel) || /^server\.mjs$/.test(rel)) return send(res, 403, "Forbidden", "text/plain; charset=utf-8");
+    const rel = staticRel(url.pathname);
+    if (!rel) return send(res, 403, "Forbidden", "text/plain; charset=utf-8");
     return await serveAppFile(req, res, ROOT, rel, SHARED);
   } catch (err) {
     if (err.code === "ENOENT") return send(res, 404, "Not found", "text/plain; charset=utf-8");
-    console.error(err);
-    send(res, err.status || 500, { error: err.message });
+    if (req.suite?.log) req.suite.log("error", `planner: ${err.stack || err.message}`); else console.error(err);
+    send(res, err.status || 500, { error: err.status ? err.message : "Something went wrong on the server." });
   }
 };
 

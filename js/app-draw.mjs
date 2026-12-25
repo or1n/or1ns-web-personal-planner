@@ -1,6 +1,6 @@
 // Planner page drawing, selection and views (split from app.mjs).
 import * as core from "./core.mjs";
-import { html, nothing, fresh, sty } from "/shared/js/view.mjs";
+import { html, nothing, fresh, draw, repeat, sty } from "/shared/js/view.mjs";
 import { $, icon, state, store } from "./app-state.mjs";
 import { PRI, VIEWS, byId, fmtDay, hm, keyOf, minText, rowHtml, sortOf, viewOf, visible } from "./app-changes.mjs";
 import { eventHtml, eventsOn, importedUids, renderDayEvents } from "./app-calendar.mjs";
@@ -118,16 +118,17 @@ export function renderWeek() {
 
 export function renderDetail() {
   const d = $("detail"), t = byId(state.sel);
-  if (!t || t.deleted_at) { d.hidden = true; fresh("", d); return; }
+  if (!t || t.deleted_at) { d.hidden = true; draw(nothing, d); return; }
   const l = core.listById(t.list), onDay = core.isOnDay(t, state.today);
   d.hidden = false;
   d.style.cssText = core.colorStyle(t.list);
   d.classList.add("list-hue");
   const steps = t.steps || [];
-  const opt = (v, txt, cur) => html`<option value="${v}" ?selected=${v === cur}>${txt}</option>`;
+  const opt = (v, txt, cur) => html`<option value="${v}" .selected=${v === cur}>${txt}</option>`;
   const repeatOpts = [["", tl("doesNotRepeat")], ["day", tl("everyDay")], ["weekdays", tl("everyWeekday")], ["week", tl("everyWeek")], ["month", tl("everyMonth")]];
-  fresh(html`
-    <div class="pl-detail__head"><span class="pl-chip pl-chip--list">${l.name}</span>
+  // keyed by task: the same task is updated in place (focus and the caret stay), another task gets new fields
+  const body = () => html`
+    <div class="pl-detail__head"><span class="pl-chip pl-chip--list">${l?.name || "?"}</span>
       <button class="icon-btn" type="button" data-d="close" aria-label="${tl("closeTheDetailsEsc")}">${icon("x", "ico")}</button></div>
     <textarea class="pl-detail__title" data-f="title" rows="2" maxlength="300" aria-label="${tl("taskName")}" .value=${t.title ?? ""}></textarea>
     <div class="pl-detail__acts">
@@ -136,11 +137,11 @@ export function renderDetail() {
       <button class="btn btn--ghost btn--sm" type="button" data-d="later">${icon("later", "ico")}${tl("tomorrow")}</button>`}
     </div>
     <div class="field"><span class="field__label">${tl("progress")}${steps.length ? " · from the checklist" : ""}</span>
-      <div class="pl-pct"><input type="range" min="0" max="100" step="5" value="${t.progress}" data-f="progress" aria-label="${tl("progressInPercent")}" ?disabled=${steps.length}><output>${t.progress}%</output></div>
+      <div class="pl-pct"><input type="range" min="0" max="100" step="5" .value=${String(t.progress)} data-f="progress" aria-label="${tl("progressInPercent")}" ?disabled=${steps.length}><output>${t.progress}%</output></div>
       ${steps.length ? "" : html`<div class="pl-pct__steps">${[0, 25, 50, 75, 100].map((p) => html`<button class="btn btn--ghost btn--sm" type="button" data-pct="${p}">${p}%</button>`)}</div>`}</div>
     <div class="field"><span class="field__label">${tl("checklist")}${steps.length ? ` · ${core.stepText(t)}` : ""}</span>
-      <ul class="pl-steps">${steps.map((s) => html`<li class="pl-step${s.done ? " is-done" : ""}" data-step="${s.id}">
-        <input type="checkbox" data-step-toggle ?checked=${s.done} aria-label="${tl("doneT", { title: s.text })}">
+      <ul class="pl-steps">${repeat(steps, (s) => s.id, (s) => html`<li class="pl-step${s.done ? " is-done" : ""}" data-step="${s.id}">
+        <input type="checkbox" data-step-toggle .checked=${s.done} aria-label="${tl("doneT", { title: s.text })}">
         <textarea class="pl-step__text" data-step-text rows="1" maxlength="200" aria-label="${tl("step")}" .value=${s.text ?? ""}></textarea>
         <button class="pl-act pl-act--danger" type="button" data-step-del title="${tl("removeThisStep")}">${icon("x")}</button></li>`)}</ul>
       <input class="input" data-step-new maxlength="200" placeholder="${tl("addAStepPressEnter")}" aria-label="${tl("addAChecklistStep")}"></div>
@@ -149,17 +150,18 @@ export function renderDetail() {
       <label class="field"><span class="field__label">${tl("priority")}</span><select class="select" data-f="priority">${core.PRIORITY.map((x, i) => opt(String(i), x, String(t.priority || 0)))}</select></label>
     </div>
     <div class="ui-cols ui-cols--tight ui-cols--pairs">
-      <label class="field"><span class="field__label">${tl("due")}</span><input class="input" type="date" data-f="due" value="${t.due || ""}"></label>
+      <label class="field"><span class="field__label">${tl("due")}</span><input class="input" type="date" data-f="due" .value=${t.due || ""}></label>
     </div>
     <div class="ui-cols ui-cols--tight ui-cols--pairs">
       <label class="field"><span class="field__label">${tl("repeat")}</span><select class="select" data-f="repeat">${repeatOpts.map(([v, x]) => opt(v, x, t.repeat?.every || ""))}</select></label>
-      <label class="field"><span class="field__label">${tl("estimateMin")}</span><input class="input" type="number" min="0" max="10080" step="5" data-f="estimate_min" value="${t.estimate_min ?? ""}" placeholder="—"></label>
-      ${t.done_at ? html`<label class="field"><span class="field__label">${tl("tookMin")}</span><input class="input" type="number" min="0" max="10080" step="5" data-f="actual_min" value="${t.actual_min ?? ""}" placeholder="—" title="${tl("measuredFromTheTaskFinished")}"></label>` : ""}
+      <label class="field"><span class="field__label">${tl("estimateMin")}</span><input class="input" type="number" min="0" max="10080" step="5" data-f="estimate_min" .value=${String(t.estimate_min ?? "")} placeholder="—"></label>
+      ${t.done_at ? html`<label class="field"><span class="field__label">${tl("tookMin")}</span><input class="input" type="number" min="0" max="10080" step="5" data-f="actual_min" .value=${String(t.actual_min ?? "")} placeholder="—" title="${tl("measuredFromTheTaskFinished")}"></label>` : ""}
     </div>
     <label class="field"><span class="field__label">${tl("notes")}</span><textarea class="input" data-f="notes" maxlength="5000" placeholder="${tl("detailsLinksSteps")}" .value=${t.notes ?? ""}></textarea></label>
     ${t.log?.length ? html`<div class="field"><span class="field__label">${tl("done")} ${t.log.length}${tl("newestFirst")}</span><ul class="pl-detail__log small">${t.log.slice(-12).reverse().map((x) => html`<li>${fmtDay(x.done, { weekday: "short", day: "numeric", month: "short" })}</li>`)}</ul></div>` : ""}
     <p class="small muted">${tl("added")} ${new Date(t.created).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" })} ${tl("changed")} ${new Date(t.updated).toLocaleString(locale(), { dateStyle: "medium", timeStyle: "short" })}</p>
-    <button class="btn btn--ghost btn--sm pl-act--danger" type="button" data-d="trash">${icon("trash", "ico")}${tl("moveToTheBin")}</button>`, d);
+    <button class="btn btn--ghost btn--sm pl-act--danger" type="button" data-d="trash">${icon("trash", "ico")}${tl("moveToTheBin")}</button>`;
+  draw(repeat([t], (x) => x.id, body), d);
 }
 
 export function renderProfile() {
@@ -168,7 +170,7 @@ export function renderProfile() {
   $("profile-sub").textContent = `${state.profiles.length > 1 ? `${tl("people", { n: state.profiles.length })} · ` : ""}${tl("switchOrEdit")}`;
   fresh(avatarHtml(p), $("profile-avatar"));
 }
-export const avatarHtml = (p) => (p?.avatar ? html`<img class="avatar__img" src="/api/avatar/${p.id}/${p.avatar}" alt="">` : html`<span class="avatar__letter">${(p?.name || "?")[0].toUpperCase()}</span>`);
+export const avatarHtml = (p) => (p?.avatar ? html`<img class="avatar__img" src="api/avatar/${p.id}/${p.avatar}" alt="">` : html`<span class="avatar__letter">${(p?.name || "?")[0].toUpperCase()}</span>`);
 
 export function render() { renderNav(); renderList(); renderDetail(); }
 

@@ -8,19 +8,20 @@ import { change, } from "./app-changes.mjs";
 import { render, } from "./app-draw.mjs";
 import { dismiss } from "./app-lists.mjs";
 import { menuAction } from "./app-input.mjs";
+import { feedLink } from "./transfer.mjs";
 import { t as tl } from "./i18n.mjs";
 
 // ---------- settings: linked calendar, feed ----------
-const settings = { calendar: { linked: false, list: "quick", autoImport: false }, feed: null };
+const settings = { calendar: { linked: false, list: "quick", autoImport: false }, feed: null, dismissed: [] };
 export async function loadSettings() {
-  try { Object.assign(settings, await api(`/api/settings?profile=${encodeURIComponent(state.profile)}`)); } catch {}
+  try { Object.assign(settings, await api(`api/settings?profile=${encodeURIComponent(state.profile)}`)); } catch {}
 }
-const saveSettings = async (patch) => { Object.assign(settings, await api("/api/settings", { profile: state.profile, ...patch })); await loadSettings(); };
+const saveSettings = async (patch) => { Object.assign(settings, await api("api/settings", { profile: state.profile, ...patch })); await loadSettings(); };
 
 export async function calendarDialog() {
   const c = settings.calendar;
   const opt = (v, txt, sel) => html`<option value="${v}" ?selected=${v === sel}>${txt}</option>`;
-  const feedAbs = settings.feed ? html`${location.origin}${settings.feed}` : "";
+  const feedAbs = feedLink(settings.feed, location.href);
   const done = ask({
     title: tl("calendarProtonCalendarOrAny"), ok: tl("save"), cancel: tl("close"), wide: true,
     html: html`<div class="stack pl-listedit">
@@ -67,19 +68,24 @@ export async function calendarDialog() {
 }
 
 // ---------- calendar events in My Day and the Week ----------
-export async function loadEvents({ force = false, say = false } = {}) {
+export async function loadEvents({ force = false, say = false, poll = false } = {}) {
+  if (poll) await loadSettings();
   if (!settings.calendar.linked) { state.events = []; return; }
   try {
-    const r = await api(`/api/calendar/events?profile=${encodeURIComponent(state.profile)}${force ? "&force=1" : ""}`);
+    const before = JSON.stringify(state.events);
+    const r = await api(`api/calendar/events?profile=${encodeURIComponent(state.profile)}${force ? "&force=1" : ""}`);
     state.events = r.events || [];
+    // a quiet poll never redraws under someone's hands; the next draw shows the new events
+    const busy = poll && !!document.activeElement?.closest?.("#detail, #list, #week, dialog");
+    if (busy) return;
     // tasks made from events follow changes of title and date; with auto-import, new events become tasks
     const [synced, n] = core.syncFromEvents(state.tasks, state.events);
     const have = new Set(state.tasks.filter((t) => t.ext).map((t) => t.ext.uid));
-    const fresh = settings.calendar.autoImport ? state.events.filter((e) => !have.has(e.uid) && e.start >= state.today && e.start <= core.addDays(state.today, 14)) : [];
+    const fresh = settings.calendar.autoImport ? state.events.filter((e) => !have.has(e.uid) && !settings.dismissed?.includes(e.uid) && e.start >= state.today && e.start <= core.addDays(state.today, 14)) : [];
     if (n || fresh.length) {
       const list = core.listById(settings.calendar.list) ? settings.calendar.list : "quick";
       change(`Calendar: ${n} updated, ${fresh.length} added`, () => [...synced, ...fresh.map((e) => core.taskFromEvent(e, list))]);
-    } else render();
+    } else if (!poll || before !== JSON.stringify(state.events)) render();
     if (say) toast(`Calendar read: ${state.events.filter((e) => e.start >= state.today).length} upcoming events${n || fresh.length ? ` · ${n} tasks updated, ${fresh.length} added` : ""}.`, { tone: "good" });
   } catch (e) { if (say || force) toast(`Calendar: ${e.message}`, { tone: "bad", timeout: 7000 }); }
 }
@@ -109,5 +115,5 @@ export function renderDayEvents() {
 export function bindExtras() {
   for (const host of [$("dayevents"), $("week")]) host.addEventListener("click", (e) => { const u = /** @type {any} */ (e.target).closest("[data-ev-import]")?.dataset.evImport; if (u) { e.stopPropagation(); importEvent(u); } });
   // re-read the calendar every 10 minutes while the page is open and visible
-  setInterval(() => { if (document.visibilityState === "visible") loadEvents(); }, 10 * 60e3);
+  setInterval(() => { if (document.visibilityState === "visible") loadEvents({ poll: true }); }, 10 * 60e3);
 }

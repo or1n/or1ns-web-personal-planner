@@ -8,6 +8,7 @@ import { toast } from "/shared/js/feedback.mjs";
 import { $, load, state } from "./app-state.mjs";
 import { render, renderProfile } from "./app-draw.mjs";
 import { bind } from "./app-input.mjs";
+import { bindKeys } from "./app-keys.mjs";
 import { bindExtras, loadEvents, loadSettings } from "./app-calendar.mjs";
 import { t as tl } from "./i18n.mjs";
 
@@ -15,6 +16,7 @@ import { t as tl } from "./i18n.mjs";
 state.events = [];
 bind();
 bindExtras();
+bindKeys();
 const bootLoad = startLoad({ label: "Planner" }); bootLoad.step("Reading your tasks and lists", 0, 1, "Server: reading your saved planner");
 try {
   await load(new URLSearchParams(location.search).get("profile") || undefined);   // ?profile=<id> opens that person without changing who is active
