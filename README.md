@@ -48,11 +48,11 @@ Wide screens: the same page at 1440 and 3840 wide.
 
 **My Day**
 
-<img src="docs/screenshots/f1-my-day.png" width="900" alt="My Day">
+<img src="docs/screenshots/f1-my-day.png" width="890" alt="My Day">
 
 **Lists and saved filters**
 
-<img src="docs/screenshots/f2-lists-filters.png" width="900" alt="Lists and saved filters">
+<img src="docs/screenshots/f2-lists-filters.png" width="360" alt="Lists and saved filters">
 
 **Week**
 
