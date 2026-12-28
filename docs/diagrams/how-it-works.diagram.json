@@ -44,7 +44,7 @@
         },
         {
           "id": "n3",
-          "title": "JSON files in AppData",
+          "title": "JSON files in userdata",
           "role": "component",
           "row": 1,
           "lines": [

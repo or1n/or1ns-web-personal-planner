@@ -16,17 +16,13 @@
 
 Screenshots use the built-in demo profile `jane-doe`; dark theme.
 
-<details>
-<summary><b>More screenshots (2)</b></summary>
-<br>
+### More screenshots
 
 Wide screens: the same page at 1440 and 3840 wide.
 
 <img src="docs/screenshots/planner-1440.png" width="900" alt="Planner">
 
 <img src="docs/screenshots/planner-3840.png" width="900" alt="Planner">
-
-</details>
 
 ## Features
 
@@ -42,31 +38,25 @@ Wide screens: the same page at 1440 and 3840 wide.
 | **Calendar feed** | A secret `.ics` link to your open tasks, which you can renew or switch off. |
 | **Export and import** | All tasks as JSON. |
 
-<details>
-<summary><b>Feature screenshots (5)</b></summary>
-<br>
+### Feature screenshots
 
-**My Day**
-
-<img src="docs/screenshots/f1-my-day.png" width="890" alt="My Day">
-
-**Lists and saved filters**
-
-<img src="docs/screenshots/f2-lists-filters.png" width="360" alt="Lists and saved filters">
+<table>
+<tr>
+<td valign="top"><b>My Day</b><br><br><img src="docs/screenshots/f1-my-day.png" width="511" alt="My Day"></td>
+<td valign="top"><b>Lists and saved filters</b><br><br><img src="docs/screenshots/f2-lists-filters.png" width="127" alt="Lists and saved filters"></td>
+</tr>
+</table>
 
 **Week**
 
-<img src="docs/screenshots/f3-week.png" width="900" alt="Week">
+<img src="docs/screenshots/f3-week.png" width="511" alt="Week">
 
-**A list**
-
-<img src="docs/screenshots/f4-list.png" width="900" alt="A list">
-
-**Task details**
-
-<img src="docs/screenshots/f5-task-detail.png" width="900" alt="Task details">
-
-</details>
+<table>
+<tr>
+<td valign="top"><b>A list</b><br><br><img src="docs/screenshots/f4-list.png" width="511" alt="A list"></td>
+<td valign="top"><b>Task details</b><br><br><img src="docs/screenshots/f5-task-detail.png" width="234" alt="Task details"></td>
+</tr>
+</table>
 
 ## How it is built
 
@@ -81,9 +71,7 @@ Wide screens: the same page at 1440 and 3840 wide.
 | **Safety** | Shared server guard: security headers, cross-site write check, rate limit with timed blocks; secrets encrypted with AES-256-GCM; calendar fetches refuse private addresses |
 | **Quality** | `node:test` files next to the code; type check, lint, raw-HTML and secret scan before every release |
 
-<details>
-<summary><b>Coding notes</b></summary>
-<br>
+### Coding notes
 
 - **One rules file for browser, server and tests.** `js/core.mjs` (task model, repeats, quick-add parser `#list !1 fri ~30m`, diffs, trash purge, .ics export and import) has no DOM and no Node imports, so the same file runs in all three places.
 - **Storage is per profile, with an audit trail.** `tasks.json` per profile (schema v2) plus an append-only `events.jsonl` of every create, update and purge. Writes are written atomically (`writeAtomic`), one at a time per server, and carry the `saved` stamp the page read; if another tab saved first the server answers 409 and the page reloads instead of overwriting.
@@ -92,8 +80,6 @@ Wide screens: the same page at 1440 and 3840 wide.
 - **Calendar feeds without a page.** `/api/feed/*` and `/api/calendar.ics` have no Referer, so the suite server hands them to the planner by name.
 - **Installable page.** `manifest.webmanifest` makes it an app window; there is no service worker.
 - **Shared UI.** Drawn with lit-html through `shared/js/view.mjs` (Trusted Types is on), styling from `shared/design`.
-
-</details>
 
 ## Run
 
