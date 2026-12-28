@@ -12,6 +12,7 @@
 
 - Nested lists, checklists, repeats and saved filters.
 - A My Day view and a week view with calendar feeds.
+- A separate **To buy** list: products per category, several shop offers with price and link, and a bought mark; paste a product link to fill in the name, shop and price.
 - Quick add: `#list !1 fri ~30m`.
 
 Screenshots use the built-in demo profile `jane-doe`; dark theme.

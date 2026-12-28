@@ -20,7 +20,9 @@ import { serveAppFile } from "../../shared/node/asset-links.mjs";
 import { writeAtomic, readJsonFile } from "../../shared/node/files.mjs";
 import { randomBytes } from "node:crypto";
 import { cleanTask, cleanLists, cleanFilters, diffTasks, purgeTrash, toICS, setLists, parseICS, expandEvents, isoDay, addDays } from "./js/core.mjs";
-import { demoData } from "./js/demo.mjs";
+import { demoData, demoBuy } from "./js/demo.mjs";
+import { cleanProducts, MAX_PRODUCTS } from "./js/tobuy-core.mjs";
+import { readProductLink } from "../../shared/node/page-meta.mjs";
 import { applyPatch } from "./js/patch.mjs";
 import { secretStore } from "./lib/secrets.mjs";
 import { staticRel } from "./lib/static.mjs";
@@ -41,6 +43,7 @@ const str = (v, max = 200) => (typeof v === "string" ? v.slice(0, max) : "");
 const cleanName = (v) => str(v, 24).replace(/[\u0000-\u001f<>]/g, "").trim();
 const slugId = (name) => name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 32);
 const tasksFile = (id) => join(PDIR, id, "tasks.json");
+const buyFile = (id) => join(PDIR, id, "tobuy.json");
 const eventsFile = (id) => join(PDIR, id, "events.jsonl");
 const json = (v) => JSON.stringify(v, null, 2) + "\n";
 
@@ -101,6 +104,22 @@ const writeData = (id, body) => serial(async () => {
   if (changes.length) await appendEvents(eventsFile(id), changes.map((c) => ({ at: saved, why: str(body.label, 80), ...c })));
   await rememberDismissed(id, before.tasks, tasks);
   return { ok: true, count: tasks.length, changes: changes.length, saved };
+});
+
+// ---------- the "To buy" list: profiles/<id>/tobuy.json ({ v, saved, products }, js/tobuy-core.mjs) ----------
+async function readBuy(id) {
+  const file = await readStored(buyFile(id), null);
+  if (!file) return { saved: null, products: id === "jane-doe" ? cleanProducts(demoBuy()) : [] };
+  return { saved: file.saved || null, products: cleanProducts(file.products) };
+}
+const writeBuy = (id, body) => serial(async () => {
+  const before = await readBuy(id);
+  if (before.saved && body.base !== before.saved) throw httpError(409, "Changed somewhere else; reloading.");
+  if (body.products.length > MAX_PRODUCTS) throw httpError(413, "Too many products; remove old ones.");
+  const saved = new Date().toISOString();
+  await mkdir(join(PDIR, id), { recursive: true });
+  await writeAtomic(buyFile(id), json({ v: 1, saved, products: cleanProducts(body.products) }));
+  return { ok: true, saved };
 });
 
 // ---------- per-person settings: secrets encrypted (lib/secrets.mjs), the rest in settings.json ----------
@@ -182,6 +201,27 @@ export const apiRoutes = createRouteTable()
     if (!db.profiles.some((x) => x.id === body.profile)) return send(res, 400, { error: "Pick or create a profile first" });
     if (!Array.isArray(body.tasks) && !(Array.isArray(body.changed) && Array.isArray(body.removed))) return send(res, 400, { error: "Bad task list" });
     return send(res, 200, await writeData(body.profile, body));
+  } })
+  .add({ method: "GET", path: "/api/buy", summary: "A profile's To buy list (?profile=, default the active one).", handler: async (req, res, c) => {
+    const db = await readProfiles();
+    const id = qOf(c)("profile");
+    const prof = db.profiles.find((x) => x.id === id) || db.profiles.find((x) => x.id === db.active) || db.profiles[0];
+    if (!prof) return send(res, 404, { error: "No profile" });
+    return send(res, 200, { profile: prof.id, name: prof.name, ...await readBuy(prof.id) });
+  } })
+  .add({ method: "POST", path: "/api/buy", limit: 1024 * 1024, body: OBJ(["profile", "base", "products"]), summary: "Save a profile's To buy list (every product is checked).", handler: async (req, res, c) => {
+    const body = c.body;
+    const db = await readProfiles();
+    if (!db.profiles.some((x) => x.id === body.profile)) return send(res, 400, { error: "Pick or create a profile first" });
+    if (!Array.isArray(body.products)) return send(res, 400, { error: "Bad product list" });
+    return send(res, 200, await writeBuy(body.profile, body));
+  } })
+  .add({ method: "POST", path: "/api/buy/read", limit: 4096, body: OBJ(["url"]), summary: "Read the name, price and shop from a pasted product link ({ url }).", handler: async (req, res, c) => {
+    try { return send(res, 200, { product: await readProductLink(str(c.body.url, 2000)) }); }
+    catch (e) {
+      req.suite?.log?.("info", "planner: a product link could not be read: " + e.message);
+      return send(res, 422, { error: "That page could not be read" });
+    }
   } })
   .add({ method: "GET", path: "/api/settings", summary: "A profile's calendar link state and feed link.", handler: settingsRoute })
   .add({ method: "POST", path: "/api/settings", body: OBJ(["profile", "calendarUrl", "calendarList", "autoImport", "feed"]), summary: "Change a profile's calendar link, list, auto-import or feed link.", handler: settingsRoute })

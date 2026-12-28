@@ -27,7 +27,7 @@ export function renderNav() {
   const tree = [];
   const walk = (parent, depth) => { for (const l of core.childrenOf(parent)) { tree.push(item(l, depth)); if (!state.collapsed.has(l.id)) walk(l.id, depth + 1); } };
   walk(null, 0);
-  fresh([item(viewOf("day")), item(viewOf("week")), html`<div class="pl-nav__sep"></div>`, tree, html`<button class="pl-nav__add" type="button" data-new-list title="${tl("addAListOrSection")}">${tl("newList")}</button>`, html`<div class="pl-nav__sep"></div><p class="pl-nav__label small muted">${tl("filters")}</p>`, core.FILTERS.map((f) => item(viewOf(`f:${f.id}`))), html`<button class="pl-nav__add" type="button" data-new-filter title="${tl("aSavedViewAcrossLists")}">${tl("newFilter")}</button>`, html`<div class="pl-nav__sep"></div>`, item(viewOf("done")), item(viewOf("trash"))], $("nav"));
+  fresh([item(viewOf("day")), item(viewOf("week")), html`<div class="pl-nav__sep"></div>`, tree, html`<button class="pl-nav__add" type="button" data-new-list title="${tl("addAListOrSection")}">${tl("newList")}</button>`, html`<div class="pl-nav__sep"></div><p class="pl-nav__label small muted">${tl("filters")}</p>`, core.FILTERS.map((f) => item(viewOf(`f:${f.id}`))), html`<button class="pl-nav__add" type="button" data-new-filter title="${tl("aSavedViewAcrossLists")}">${tl("newFilter")}</button>`, html`<div class="pl-nav__sep"></div><a class="pl-nav__item" href="tobuy.html?profile=${encodeURIComponent(state.profile || "")}">${icon("bag", "pl-nav__icon")}<span>${tl("toBuy")}</span><span class="pl-nav__count"></span><span class="pl-nav__key"></span></a>`, item(viewOf("done")), item(viewOf("trash"))], $("nav"));
 }
 
 function renderHead(rows) {

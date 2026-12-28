@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="To buy: products with their shops, prices and links, per person.">
+<meta name="theme-color" content="#16191f">
+<title>To buy · Planner</title>
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<script src="/shared/js/boot-prefs.js" data-lang="en" data-theme="system"></script>
+<link rel="stylesheet" href="/shared/design/ui-personal.css?v=0.0.37">
+<link rel="stylesheet" href="css/app.css?v=0.0.37">
+</head>
+<body>
+<div class="frame">
+  <header class="topbar">
+    <div class="brand">
+      <img class="brand__icon" src="assets/icon.svg" alt="" width="28" height="28">
+      <div><h1>Planner</h1><p class="brand__sub" id="buy-sub"></p></div>
+    </div>
+    <div></div>
+    <div class="topbar__actions"><span id="buy-back"></span></div>
+  </header>
+  <main class="stack" id="buy" aria-live="polite"></main>
+</div>
+<script type="module" src="js/tobuy.mjs?v=0.0.37"></script>
+<script type="module" src="/shared/js/suite-bar.mjs?app=planner&header=x-planner-app"></script>
+</body>
+</html>

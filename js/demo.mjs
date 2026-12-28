@@ -49,3 +49,17 @@ function build(now) {
   done.done_at = now.toISOString(); done.progress = 100;
   return { v: SCHEMA, lists: DEMO_LISTS, filters: DEMO_FILTERS, tasks: [...tasks, done] };
 }
+
+// Made-up products for the example profile (example.com links only).
+export function demoBuy(now = new Date()) {
+  const at = now.toISOString();
+  const offer = (id, shop, priceCents, path) => ({ id, shop, priceCents, currency: "EUR", url: "https://example.com/" + path, checked: at });
+  const p = (id, name, category, offers, extra = {}) => ({ id, name, category, note: "", bought: null, created: at, updated: at, offers, ...extra });
+  return [
+    p("demo-buy1", "Electric kettle 1.7 l", "Kitchen", [offer("demo-o1", "Shop A", 2495, "kettle-a"), offer("demo-o2", "Shop B", 2199, "kettle-b"), offer("demo-o3", "Shop C", 2750, "kettle-c")]),
+    p("demo-buy2", "Baking tray", "Kitchen", [offer("demo-o4", "Shop B", 899, "tray")]),
+    p("demo-buy3", "Running shoes", "Sports", [offer("demo-o5", "Shop C", 8995, "shoes"), offer("demo-o6", "Shop A", 9495, "shoes-2")], { note: "Size 43" }),
+    p("demo-buy4", "Desk lamp", "Home office", [], { note: "Warm light" }),
+    p("demo-buy5", "Notebooks (3 pack)", "Home office", [offer("demo-o7", "Shop A", 650, "notebooks")], { bought: at }),
+  ];
+}

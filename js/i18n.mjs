@@ -4,4 +4,4 @@ import { appI18n, startDomTranslation } from '/shared/js/i18n-app.mjs';
 import { STRINGS } from './i18n-strings.mjs';
 
 export const { t, i18n, locale, words } = appI18n(STRINGS);
-await startDomTranslation({ t, base: 'en', words, skip: ['.brand__game', 'h1', '.app-links', '.apps-menu', '.pl-task__title', '.pl-task__notes'] });
+await startDomTranslation({ t, base: 'en', words, skip: ['.brand__game', 'h1', '.app-links', '.apps-menu', '.pl-task__title', '.pl-task__notes', '.ui-user-text'] });
