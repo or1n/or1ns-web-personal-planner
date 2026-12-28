@@ -8,6 +8,7 @@
 //
 // Served by the Personal suite only: http://localhost:8780/planner/
 import { shield } from "../../shared/node/guard.mjs";
+import { suitePort } from "../../shared/node/suites.mjs";
 import { userDataDir, startMirror, storageRoutes } from "../../shared/node/userdir.mjs";
 import { mkdir, writeFile, readFile, rename } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -35,7 +36,7 @@ const DATA = userDataDir({ suite: "PersonalSuite", app: "planner" });   // your 
 const STORE = { suite: "PersonalSuite", app: "planner", dir: DATA }; startMirror(STORE);
 const PROFILES = join(DATA, "profiles.json");
 const PDIR = join(DATA, "profiles");
-const PORT = Number(process.env.SUITE_PORT || process.env.PORT) || 8780;   // the Personal suite's port (one port per suite)
+const PORT = Number(process.env.SUITE_PORT || process.env.PORT) || suitePort("personal");   // the Personal suite's port (one port per suite)
 const HEADER = "x-planner-app";
 const AVATAR_TYPES = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
 
