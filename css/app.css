@@ -56,8 +56,6 @@
 .pl-pri--high { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, transparent); }
 /* view tools */
 .pl-search input { width: 15rem; max-width: 100%; }
-.pl-sort { display: inline-flex; align-items: center; gap: var(--space-1); }
-.pl-sort select { width: auto; }
 /* list editor */
 .pl-swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .pl-swatch { position: relative; width: 26px; height: 26px; background: var(--c); border: 2px solid transparent; cursor: pointer; }

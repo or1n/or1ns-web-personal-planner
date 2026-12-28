@@ -136,10 +136,6 @@ export function bind() {
     }
   });
 
-  $("view-tools").addEventListener("change", (e) => {
-    if (/** @type {any} */ (e.target).dataset.tool !== "sort") return;
-    state.sorts[state.view] = /** @type {any} */ (e.target).value; store.set("sorts", state.sorts); renderList();
-  });
   let qTimer;
   $("view-tools").addEventListener("input", (e) => {
     if (/** @type {any} */ (e.target).id !== "search") return;

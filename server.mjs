@@ -8,8 +8,8 @@
 //
 // Served by the Personal suite only: http://localhost:8780/planner/
 import { shield } from "../../shared/node/guard.mjs";
-import { suitePort } from "../../shared/node/suites.mjs";
-import { userDataDir, startMirror, storageRoutes } from "../../shared/node/userdir.mjs";
+import { appData, appStore, instancePort } from "../../shared/node/instance.mjs";
+import { startMirror, storageRoutes } from "../../shared/node/userdir.mjs";
 import { mkdir, writeFile, readFile, rename } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -19,6 +19,7 @@ import { createRouteTable } from "../../shared/node/route-table.mjs";
 import { s as sc } from "../../shared/node/schema.mjs";
 import { serveAppFile } from "../../shared/node/asset-links.mjs";
 import { writeAtomic, readJsonFile } from "../../shared/node/files.mjs";
+import { backupDaily } from "../../shared/node/backup.mjs";
 import { randomBytes } from "node:crypto";
 import { cleanTask, cleanLists, cleanFilters, diffTasks, purgeTrash, toICS, setLists, parseICS, expandEvents, isoDay, addDays } from "./js/core.mjs";
 import { demoData, demoBuy } from "./js/demo.mjs";
@@ -32,11 +33,11 @@ import { appendEvents, tailEvents, clampLimit } from "./lib/eventlog.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const SHARED = resolve(ROOT, "..", "..", "shared");
-const DATA = userDataDir({ suite: "PersonalSuite", app: "planner" });   // your data lives in your PersonalSuite data folder (shared/node/userdir.mjs)
-const STORE = { suite: "PersonalSuite", app: "planner", dir: DATA }; startMirror(STORE);
+const DATA = appData("planner");   // your data lives in your PersonalSuite data folder (shared/node/userdir.mjs)
+const STORE = appStore("planner", DATA); startMirror(STORE);
 const PROFILES = join(DATA, "profiles.json");
 const PDIR = join(DATA, "profiles");
-const PORT = Number(process.env.SUITE_PORT || process.env.PORT) || suitePort("personal");   // the Personal suite's port (one port per suite)
+const PORT = instancePort();   // the Personal suite's port (one port per suite)
 const HEADER = "x-planner-app";
 const AVATAR_TYPES = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
 
@@ -68,6 +69,7 @@ async function readProfiles() {
     await mkdir(join(PDIR, "jane-doe"), { recursive: true });
     await writeAtomic(tasksFile("jane-doe"), json(demoData()));
     db.profiles.push({ id: "jane-doe", name: "Jane Doe", avatar: null, created: new Date().toISOString() });
+    backupDaily(PROFILES);
     await writeAtomic(PROFILES, json(db));
   }
   return db;
@@ -100,6 +102,7 @@ const writeData = (id, body) => serial(async () => {
   const filters = Array.isArray(body.filters) ? cleanFilters(body.filters) : before.filters;
   if (JSON.stringify(before.filters) !== JSON.stringify(filters)) changes.push({ op: "filters", id: "-", title: `${filters.length} filters` });
   const saved = new Date().toISOString();
+  backupDaily(tasksFile(id));
   await writeAtomic(tasksFile(id), json({ v: 2, saved, lists, filters, tasks }));
   lastWrite.set(id, { saved, writer: str(body.writer, 40) });
   if (changes.length) await appendEvents(eventsFile(id), changes.map((c) => ({ at: saved, why: str(body.label, 80), ...c })));
@@ -119,6 +122,7 @@ const writeBuy = (id, body) => serial(async () => {
   if (body.products.length > MAX_PRODUCTS) throw httpError(413, "Too many products; remove old ones.");
   const saved = new Date().toISOString();
   await mkdir(join(PDIR, id), { recursive: true });
+  backupDaily(buyFile(id));
   await writeAtomic(buyFile(id), json({ v: 1, saved, products: cleanProducts(body.products) }));
   return { ok: true, saved };
 });
@@ -290,6 +294,7 @@ export const apiRoutes = createRouteTable()
       db.profiles = db.profiles.filter((y) => y !== x);
       if (db.active === x.id) db.active = db.profiles[0].id;
     } else return send(res, 400, { error: "Unknown action" });
+    backupDaily(PROFILES);
     await writeAtomic(PROFILES, json(db));
     return send(res, 200, { ok: true, profiles: db.profiles, active: db.active });
   } })
@@ -306,6 +311,7 @@ export const apiRoutes = createRouteTable()
     await mkdir(join(PDIR, x.id), { recursive: true });
     await writeFile(join(PDIR, x.id, file), buf);
     x.avatar = `${file}?v=${Date.now().toString(36)}`;
+    backupDaily(PROFILES);
     await writeAtomic(PROFILES, json(db));
     return send(res, 200, { ok: true, avatar: x.avatar });
   } })

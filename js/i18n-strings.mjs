@@ -129,7 +129,6 @@ export const STRINGS = {
     aSavedViewAcrossLists: "A saved view across lists: by list, priority, date or words",
     searchAllListsF: "Search all lists (F)",
     searchAllLists: "Search all lists",
-    sortTheTasks: "Sort the tasks",
     previousWeek: "Previous week",
     nextWeek: "Next week",
     addATaskOnThis: "Add a task on this day",

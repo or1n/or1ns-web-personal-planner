@@ -1,5 +1,6 @@
 // Planner page drawing, selection and views (split from app.mjs).
 import * as core from "./core.mjs";
+import { choiceFilter } from "/shared/js/choice-filter.mjs";
 import { html, nothing, fresh, draw, repeat, sty } from "/shared/js/view.mjs";
 import { $, icon, state, store } from "./app-state.mjs";
 import { PRI, VIEWS, byId, fmtDay, hm, keyOf, minText, rowHtml, sortOf, viewOf, visible, allVisible, DONE_PAGE } from "./app-changes.mjs";
@@ -45,7 +46,8 @@ function renderHead(rows) {
   const ids = list ? new Set(core.descendants(list.id)) : null;
   const doneCount = list ? state.tasks.filter((t) => ids.has(t.list) && t.done_at && !t.deleted_at).length : 0;
   const search = html`<label class="search-box pl-search"><input class="input" type="search" id="search" placeholder="${tl("searchAllListsF")}" value="${state.q}" aria-label="${tl("searchAllLists")}"></label>`;
-  const sort = !["trash", "done", "week"].includes(state.view) ? html`<label class="pl-sort small muted">${tl("sort")} <select class="select" data-tool="sort" aria-label="${tl("sortTheTasks")}">${Object.keys(core.SORTS).map((k) => html`<option value="${k}" ?selected=${sortOf() === k}>${sortName(k)}</option>`)}</select></label>` : "";
+  const sort = !["trash", "done", "week"].includes(state.view) ? choiceFilter({ label: tl("sort"), inline: true, multi: false, chosen: [sortOf()], options: Object.keys(core.SORTS).map((k) => ({ value: k, label: sortName(k) })),
+    onChange: ([k]) => { if (!k) return; state.sorts[state.view] = k; store.set("sorts", state.sorts); renderList(); } }) : "";
   const keepFocus = document.activeElement?.id === "search";
   fresh([search, sort, (list && doneCount ? html`<button class="chip${state.showDone ? " is-on" : ""}" type="button" data-tool="done" aria-pressed="${state.showDone}">${tl("showDoneNT", { n: doneCount })}</button>` : ""), (list ? html`<button class="btn btn--ghost btn--sm" type="button" data-edit-list="${list.id}">${icon("pen", "ico")}${tl("editList")}</button>` : ""), (filter ? html`<button class="btn btn--ghost btn--sm" type="button" data-edit-filter="${filter.id}">${icon("pen", "ico")}${tl("editFilter")}</button>` : ""), (week ? html`<div class="pl-weeknav"><button class="btn btn--ghost btn--sm" type="button" data-tool="wprev" aria-label="${tl("previousWeek")}">‹</button><button class="btn btn--ghost btn--sm" type="button" data-tool="wnow" ?disabled=${state.weekStart === core.weekStart(state.today)}>${tl("thisWeek")}</button><button class="btn btn--ghost btn--sm" type="button" data-tool="wnext" aria-label="${tl("nextWeek")}">›</button></div>` : ""), (state.view === "trash" && rows.length ? html`<button class="btn btn--ghost btn--sm" type="button" data-tool="empty">${tl("emptyTheBin")}</button>` : "")], $("view-tools"));
   if (keepFocus) { const s = $("search"); s.focus(); s.setSelectionRange(s.value.length, s.value.length); }

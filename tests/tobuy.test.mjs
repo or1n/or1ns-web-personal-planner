@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
-import "./temp-root.mjs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { DATA } from "./temp-root.mjs";
 import { bestOffer, byCategory, cleanProducts, cleanUrl, totals } from "../js/tobuy-core.mjs";
 import { demoBuy } from "../js/demo.mjs";
 import { staticRel } from "../lib/static.mjs";
@@ -53,4 +55,12 @@ test("save, read back, refuse a stale save and a bad link", async () => {
   assert.equal((await call("/api/buy", { profile: "jane-doe", base: "2000-01-01T00:00:00.000Z", products: [] })).status, 409);
   assert.equal((await call("/api/buy", { profile: "nobody", products: [] })).status, 400);
   assert.equal((await call("/api/buy/read", { url: "file:///etc/passwd" })).status, 422);
+  // the next save of the day keeps what was there; a damaged list is never saved over
+  const folder = join(DATA, "profiles", "jane-doe"), file = join(folder, "tobuy.json");
+  const { saved } = (await call("/api/buy?profile=jane-doe")).json;
+  assert.equal((await call("/api/buy", { profile: "jane-doe", base: saved, products: [] })).status, 200);
+  assert.equal(readdirSync(join(folder, "backups")).filter((n) => /^tobuy-\d{4}-\d{2}-\d{2}\.json$/.test(n)).length, 1);
+  writeFileSync(file, "{half");
+  assert.equal((await call("/api/buy", { profile: "jane-doe", products: [] })).status, 500);
+  assert.equal(readFileSync(file, "utf8"), "{half");
 });

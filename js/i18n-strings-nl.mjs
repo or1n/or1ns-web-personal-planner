@@ -126,7 +126,6 @@ export const NL_STRINGS = {
     aSavedViewAcrossLists: "Een opgeslagen weergave over lijsten heen: op lijst, prioriteit, datum of woorden",
     searchAllListsF: "Alle lijsten doorzoeken (F)",
     searchAllLists: "Alle lijsten doorzoeken",
-    sortTheTasks: "Taken sorteren",
     previousWeek: "Vorige week",
     nextWeek: "Volgende week",
     addATaskOnThis: "Taak op deze dag toevoegen",
