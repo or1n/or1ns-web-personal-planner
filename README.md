@@ -100,7 +100,7 @@ Report a problem privately through this repository's GitHub security advisories.
 
 ## Related
 
-**Personal suite:** [Resume Builder](https://github.com/or1n/or1ns-web-personal-resume) · [Expense Splitter](https://github.com/or1n/or1ns-web-personal-splitter) · [Home Inventory](https://github.com/or1n/or1ns-web-personal-home-inventory) · [App Inventory](https://github.com/or1n/or1ns-web-personal-app-inventory) · [Tray](https://github.com/or1n/or1ns-web-personal-tray)
+**Personal suite:** [Resume Builder](https://github.com/or1n/or1ns-web-resume) · [Expense Splitter](https://github.com/or1n/or1ns-web-splitter) · [Home Inventory](https://github.com/or1n/or1ns-web-home-inventory) · [App Inventory](https://github.com/or1n/or1ns-web-app-inventory) · [Tray](https://github.com/or1n/or1ns-web-personal-tray)
 
 [All repositories](https://github.com/or1n/or1ns-web-apps) · [Shared UI library](https://github.com/or1n/or1ns-web-shared)
 
