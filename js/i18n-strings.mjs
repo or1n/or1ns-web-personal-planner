@@ -369,6 +369,7 @@ export const STRINGS = {
     couldNotLoadT: "Could not load: {error}",
     loadingStep: "Reading your tasks and lists",
     loadingServer: "Server: reading your saved planner",
+    tplTitle: "Deadlines", tplDate: "Date", tplAdd: "Add", tplIncomeTax: "Income tax return (every year)", tplInsurance: "Insurance renewal (every year)", tplReminders: "Reminders for overdue invoices", tplAdded: "{n} task(s) added",
   },
   nl: NL_STRINGS,
 };

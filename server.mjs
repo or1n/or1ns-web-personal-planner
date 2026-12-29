@@ -8,7 +8,7 @@
 //
 // Served by the Personal suite only: http://localhost:8780/planner/
 import { shield } from "../../shared/node/guard.mjs";
-import { appData, appStore, instancePort } from "../../shared/node/instance.mjs";
+import { appData, appStore, hasFeature, instancePort } from "../../shared/node/instance.mjs";
 import { startMirror, storageRoutes } from "../../shared/node/userdir.mjs";
 import { mkdir, writeFile, readFile, rename } from "node:fs/promises";
 import { existsSync } from "node:fs";
@@ -21,7 +21,7 @@ import { serveAppFile } from "../../shared/node/asset-links.mjs";
 import { writeAtomic, readJsonFile } from "../../shared/node/files.mjs";
 import { backupDaily } from "../../shared/node/backup.mjs";
 import { randomBytes } from "node:crypto";
-import { cleanTask, cleanLists, cleanFilters, diffTasks, purgeTrash, toICS, setLists, parseICS, expandEvents, isoDay, addDays } from "./js/core.mjs";
+import { newTask, cleanTask, cleanLists, cleanFilters, diffTasks, purgeTrash, toICS, setLists, parseICS, expandEvents, isoDay, addDays } from "./js/core.mjs";
 import { demoData, demoBuy } from "./js/demo.mjs";
 import { cleanProducts, MAX_PRODUCTS } from "./js/tobuy-core.mjs";
 import { readProductLink } from "../../shared/node/page-meta.mjs";
@@ -30,6 +30,7 @@ import { secretStore } from "./lib/secrets.mjs";
 import { staticRel } from "./lib/static.mjs";
 import { calendarUrl, fetchCalendar } from "./lib/calendar.mjs";
 import { appendEvents, tailEvents, clampLimit } from "./lib/eventlog.mjs";
+import { TEMPLATES, deadlineTasks } from "./lib/deadlines.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const SHARED = resolve(ROOT, "..", "..", "shared");
@@ -39,6 +40,9 @@ const PROFILES = join(DATA, "profiles.json");
 const PDIR = join(DATA, "profiles");
 const PORT = instancePort();   // the Personal suite's port (one port per suite)
 const HEADER = "x-planner-app";
+// deadline templates remind of the business suite's overdue invoices; only a suite with the feature loads them
+const invoicesApp = hasFeature("deadlines") ? await import(`../../mono-backoffice/apps/invoices/server.mjs`) : null;
+const bookRows = invoicesApp ? (await import("../bookkeeping/lib/routes.mjs")).invoiceRow : null;
 const AVATAR_TYPES = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" };
 
 const str = (v, max = 200) => (typeof v === "string" ? v.slice(0, max) : "");
@@ -197,7 +201,7 @@ export const apiRoutes = createRouteTable()
     const db = await readProfiles();
     const prof = db.profiles.find((x) => x.id === q("profile")) || db.profiles.find((x) => x.id === db.active) || db.profiles[0] || null;
     const data = prof ? await readData(prof.id) : { lists: cleanLists(null), filters: cleanFilters(undefined), tasks: [] };
-    return send(res, 200, { profiles: db.profiles, profile: prof?.id || null, ...data });
+    return send(res, 200, { profiles: db.profiles, profile: prof?.id || null, ...data, ...(hasFeature("deadlines") ? { templates: TEMPLATES } : {}) });
   } })
   .add({ method: "POST", path: "/api/tasks", limit: 4 * 1024 * 1024, body: OBJ(["profile", "tasks", "changed", "removed", "base", "writer", "lists", "filters", "label"]), summary: "Save a profile's tasks: the changed and removed ones, or the whole list (every task is checked, 30 days of trash kept).", handler: async (req, res, c) => {
     // the page sends what changed since its last save, the server checks every task, keeps 30 days of trash and logs what changed
@@ -320,6 +324,24 @@ export const apiRoutes = createRouteTable()
     if (!/^[a-z0-9-]+$/.test(id) || !/^avatar\.(png|jpg|webp|gif)$/.test(file || "")) return send(res, 404, { error: "Not found" });
     return await serveFile(res, join(PDIR, id), file);
   } });
+
+// the example profile's invoices live under the invoices app's example profile; every other planner profile is the business's own
+const invoicesOf = async (profile) => (await invoicesApp.readInvoices(profile === "jane-doe" ? "jane-doe" : "main")).map((i) => bookRows(i));
+if (invoicesApp) apiRoutes.add({ method: "POST", path: "/api/templates", limit: 1024, body: OBJ(["profile", "template", "date", "lang"]), summary: "Add the tasks of a deadline template ({ profile, template, date, lang }).", handler: async (req, res, c) => {
+  const { profile, template, date = "", lang = "en" } = c.body;
+  const db = await readProfiles();
+  if (!db.profiles.some((x) => x.id === profile)) return send(res, 400, { error: "Pick or create a profile first" });
+  if (!TEMPLATES.some((t) => t.id === template) || (date && !/^20\d\d-\d\d-\d\d$/.test(date))) return send(res, 400, { error: "Unknown template or date" });
+  const before = await readData(profile);
+  const overdue = template === "reminders" ? (await invoicesOf(profile)).filter((i) => i.state === "overdue") : [];
+  const have = new Set(before.tasks.filter((t) => !t.done_at && !t.deleted_at).map((t) => t.id));
+  const fresh = deadlineTasks(template, { date, lang, today: isoDay(), overdue }).filter((t) => !have.has(t.id));
+  if (fresh.length) {
+    const ids = new Set(fresh.map((t) => t.id));
+    await writeData(profile, { base: before.saved, label: "template", tasks: [...before.tasks.filter((t) => !ids.has(t.id)), ...fresh.map((t) => ({ ...newTask(t), id: t.id }))] });
+  }
+  return send(res, 200, { added: fresh.length });
+} });
 
 /** Answers every /api/ request: a route of the table, or 404. */
 async function api(req, res, url) {

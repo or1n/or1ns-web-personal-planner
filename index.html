@@ -9,9 +9,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
 <script src="/shared/js/boot-prefs.js" data-lang="en" data-theme="system"></script>
-<link rel="stylesheet" href="/shared/design/ui-personal.css?v=0.0.41">
+<link rel="stylesheet" href="/shared/design/ui-personal.css?v=0.0.42">
 <link rel="stylesheet" href="/shared/design/ui-controls.css">
-<link rel="stylesheet" href="css/app.css?v=0.0.41">
+<link rel="stylesheet" href="css/app.css?v=0.0.42">
 </head>
 <body>
 <div class="frame">
@@ -57,6 +57,7 @@
         </div>
         <div class="pl-head__tools" id="view-tools"></div>
       </header>
+      <div id="templates" hidden></div>
       <ul class="pl-events pl-events--day" id="dayevents" hidden aria-label="Today in your calendar" data-i18n-aria-label="todayInYourCalendar"></ul>
       <div class="pl-dayprog" id="dayprog" hidden><div class="ui-bar ui-bar--lg ui-bar--grow"><span id="dayprog-fill"></span></div><span id="dayprog-text" class="small"></span></div>
       <ul class="pl-list" id="list" aria-label="Tasks" tabindex="0" data-i18n-aria-label="tasks"></ul>
@@ -72,7 +73,7 @@
   </div>
 
 </div>
-<script type="module" src="js/app.mjs?v=0.0.41"></script>
+<script type="module" src="js/app.mjs?v=0.0.42"></script>
 <script type="module" src="/shared/js/suite-bar.mjs?app=planner&header=x-planner-app"></script>
 </body>
 </html>

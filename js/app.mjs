@@ -11,6 +11,7 @@ import { bind } from "./app-input.mjs";
 import { bindKeys } from "./app-keys.mjs";
 import { bindExtras, loadEvents, loadSettings } from "./app-calendar.mjs";
 import { t as tl } from "./i18n.mjs";
+import { drawTemplates } from "./app-templates.mjs";
 
 // ---------- start ----------
 state.events = [];
@@ -23,6 +24,7 @@ try {
   bootLoad.done();
   renderProfile();
   render();
+  drawTemplates();
   $("list").focus();
   await loadSettings();
   await loadEvents();

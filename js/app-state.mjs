@@ -77,7 +77,7 @@ export function bindUnload() {
 }
 export async function load(id) {
   const s = await api(`api/state${id ? `?profile=${encodeURIComponent(id)}` : ""}`);
-  Object.assign(state, { profiles: s.profiles, profile: s.profile, tasks: s.tasks, lists: core.setLists(s.lists), filters: core.setFilters(s.filters), saved: s.saved, sel: null, editing: null, q: "" });
+  Object.assign(state, { profiles: s.profiles, profile: s.profile, tasks: s.tasks, lists: core.setLists(s.lists), filters: core.setFilters(s.filters), saved: s.saved, templates: s.templates, sel: null, editing: null, q: "" });
   sent = snapshot(state.tasks);
   if (!VIEWS().some((v) => v.id === state.view)) state.view = "day";
 }

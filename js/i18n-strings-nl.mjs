@@ -366,4 +366,5 @@ export const NL_STRINGS = {
     couldNotLoadT: "Laden mislukt: {error}",
     loadingStep: "Je taken en lijsten lezen",
     loadingServer: "Server: je opgeslagen planner lezen",
+    tplTitle: "Termijnen", tplDate: "Datum", tplAdd: "Toevoegen", tplIncomeTax: "Aangifte inkomstenbelasting (elk jaar)", tplInsurance: "Verzekering verlengen (elk jaar)", tplReminders: "Herinneringen voor te late facturen", tplAdded: "{n} taak/taken toegevoegd",
 };
