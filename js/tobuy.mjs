@@ -8,6 +8,7 @@ import { showPageError } from "/shared/js/data-states.mjs";
 import { createSaver } from "/shared/js/saver.mjs";
 import { parseCents, centsText, formatCents } from "/shared/js/money.mjs";
 import { bestOffer, byCategory, cleanProduct, newBuyId, totals } from "./tobuy-core.mjs";
+import { hubNames } from "/shared/js/hub-names.mjs";
 import { t as tl, locale } from "./i18n.mjs";
 
 const $ = (id) => document.getElementById(id);
@@ -22,6 +23,7 @@ async function api(path, body) {
 async function load(id) {
   const s = await api(`api/buy${id ? `?profile=${encodeURIComponent(id)}` : ""}`);
   Object.assign(state, { profile: s.profile, name: s.name, saved: s.saved, products: s.products });
+  hubNames(() => state.profile);
 }
 const saver = createSaver({
   delay: 200,
@@ -79,7 +81,7 @@ function draw() {
 
 // ---------- the add and edit dialog ----------
 const offerFields = (o, i) => html`<tr data-offer="${i}">
-  <td><input class="input" name="shop" maxlength="80" aria-label="${tl("buyShop")}" .value=${o.shop}></td>
+  <td><input class="input" name="shop" maxlength="80" list="hub-parties" aria-label="${tl("buyShop")}" .value=${o.shop}></td>
   <td><input class="input input--num" name="price" inputmode="decimal" maxlength="14" aria-label="${tl("buyPrice")}" .value=${o.price}></td>
   <td><input class="input" name="url" maxlength="2000" aria-label="${tl("buyLink")}" .value=${o.url}></td>
   <td class="r"><button type="button" class="icon-btn" data-drop="${i}" aria-label="${tl("buyRemoveOffer")}" title="${tl("buyRemoveOffer")}">×</button></td>
@@ -90,7 +92,7 @@ async function productDialog(product, { id = null, message = "" } = {}) {
   const done = ask({
     title: tl(id ? "buyEditProduct" : "buyNewProduct"), ok: tl("buySave"), cancel: tl("buyCancel"), wide: true, note: message,
     html: html`<div class="stack">
-      <label class="field"><span class="field__label">${tl("buyProduct")}</span><input class="input" name="name" maxlength="200" .value=${product.name || ""}></label>
+      <label class="field"><span class="field__label">${tl("buyProduct")}</span><input class="input" name="name" maxlength="200" list="hub-products" .value=${product.name || ""}></label>
       <label class="field"><span class="field__label">${tl("buyCategory")}</span><input class="input" name="category" maxlength="60" list="buy-cats" .value=${product.category || ""}><datalist id="buy-cats">${categories.map((c) => html`<option value="${c}"></option>`)}</datalist></label>
       <label class="field"><span class="field__label">${tl("buyNote")}</span><input class="input" name="note" maxlength="500" .value=${product.note || ""}></label>
       <div class="field"><span class="field__label">${tl("buyOffers")}</span><div class="table-wrap"><table class="ui-table"><thead><tr><th>${tl("buyShop")}</th><th>${tl("buyPrice")}</th><th>${tl("buyLink")}</th><th></th></tr></thead><tbody id="buy-offers"></tbody></table></div>
