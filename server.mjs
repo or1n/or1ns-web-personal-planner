@@ -7,6 +7,8 @@
 // It answers only on this PC and only to its own page (shared guard).
 //
 // Served by the Personal suite only: http://localhost:8780/planner/
+import { chosenProfile } from "../../shared/node/active-profile.mjs";
+import { dirname } from "node:path";
 import { shield } from "../../shared/node/guard.mjs";
 import { appData, appStore, hasFeature, instancePort } from "../../shared/node/instance.mjs";
 import { startMirror, storageRoutes } from "../../shared/node/userdir.mjs";
@@ -34,7 +36,9 @@ import { TEMPLATES, deadlineTasks } from "./lib/deadlines.mjs";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)));
 const SHARED = resolve(ROOT, "..", "..", "shared");
-const DATA = appData("planner");   // your data lives in your PersonalSuite data folder (shared/node/userdir.mjs)
+const DATA = appData("planner");
+/** The suite's chosen profile, else the planner's own. */
+const activeId = (db) => chosenProfile(dirname(DATA)) ?? db.active;   // your data lives in your PersonalSuite data folder (shared/node/userdir.mjs)
 const STORE = appStore("planner", DATA); startMirror(STORE);
 const PROFILES = join(DATA, "profiles.json");
 const PDIR = join(DATA, "profiles");
@@ -199,7 +203,7 @@ export const apiRoutes = createRouteTable()
   .add({ method: "GET", path: "/api/state", summary: "The profiles and the chosen profile's lists, filters and tasks.", handler: async (req, res, c) => {
     const q = qOf(c);
     const db = await readProfiles();
-    const prof = db.profiles.find((x) => x.id === q("profile")) || db.profiles.find((x) => x.id === db.active) || db.profiles[0] || null;
+    const prof = db.profiles.find((x) => x.id === q("profile")) || db.profiles.find((x) => x.id === activeId(db)) || db.profiles[0] || null;
     const data = prof ? await readData(prof.id) : { lists: cleanLists(null), filters: cleanFilters(undefined), tasks: [] };
     return send(res, 200, { profiles: db.profiles, profile: prof?.id || null, ...data, ...(hasFeature("deadlines") ? { templates: TEMPLATES } : {}) });
   } })
@@ -214,7 +218,7 @@ export const apiRoutes = createRouteTable()
   .add({ method: "GET", path: "/api/buy", summary: "A profile's To buy list (?profile=, default the active one).", handler: async (req, res, c) => {
     const db = await readProfiles();
     const id = qOf(c)("profile");
-    const prof = db.profiles.find((x) => x.id === id) || db.profiles.find((x) => x.id === db.active) || db.profiles[0];
+    const prof = db.profiles.find((x) => x.id === id) || db.profiles.find((x) => x.id === activeId(db)) || db.profiles[0];
     if (!prof) return send(res, 404, { error: "No profile" });
     return send(res, 200, { profile: prof.id, name: prof.name, ...await readBuy(prof.id) });
   } })
@@ -263,7 +267,7 @@ export const apiRoutes = createRouteTable()
     // every open task with a date, for Google Calendar, Proton Calendar, Outlook or Apple Calendar (import the file)
     const q = qOf(c);
     const db = await readProfiles();
-    const prof = db.profiles.find((x) => x.id === q("profile")) || db.profiles.find((x) => x.id === db.active);
+    const prof = db.profiles.find((x) => x.id === q("profile")) || db.profiles.find((x) => x.id === activeId(db));
     if (!prof) return send(res, 404, { error: "No profile" });
     res.writeHead(200, { "Content-Type": "text/calendar; charset=utf-8", "Content-Disposition": `attachment; filename="planner-${prof.id}.ics"`, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
     return res.end(toICS(await readTasks(prof.id), { name: `Planner · ${prof.name}` }));
@@ -300,7 +304,7 @@ export const apiRoutes = createRouteTable()
     } else return send(res, 400, { error: "Unknown action" });
     backupDaily(PROFILES);
     await writeAtomic(PROFILES, json(db));
-    return send(res, 200, { ok: true, profiles: db.profiles, active: db.active });
+    return send(res, 200, { ok: true, profiles: db.profiles, active: activeId(db) });
   } })
   .add({ method: "POST", path: "/api/avatar", limit: 2.5 * 1024 * 1024, body: OBJ(["id", "dataUrl"]), summary: "Set a profile's picture ({ id, dataUrl }: PNG, JPG, WebP or GIF up to 1.5 MB).", handler: async (req, res, c) => {
     const body = c.body;
@@ -326,7 +330,7 @@ export const apiRoutes = createRouteTable()
   } });
 
 // the example profile's invoices live under the invoices app's example profile; every other planner profile is the business's own
-const invoicesOf = async (profile) => (await invoicesApp.readInvoices(profile === "jane-doe" ? "jane-doe" : "main")).map((i) => bookRows(i));
+const invoicesOf = async (profile) => (await invoicesApp.readInvoices(profile)).map((i) => bookRows(i));
 if (invoicesApp) apiRoutes.add({ method: "POST", path: "/api/templates", limit: 1024, body: OBJ(["profile", "template", "date", "lang"]), summary: "Add the tasks of a deadline template ({ profile, template, date, lang }).", handler: async (req, res, c) => {
   const { profile, template, date = "", lang = "en" } = c.body;
   const db = await readProfiles();
