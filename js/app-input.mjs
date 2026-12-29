@@ -179,6 +179,7 @@ export function bind() {
     if (a === "later") prolong(id, 1);
     if (a === "trash") trashTask(id);
   });
+  d.addEventListener("pl:set", (e) => { const { f, v } = /** @type {CustomEvent} */ (e).detail, id = state.sel, t = byId(id); if (t && t[f] !== v) update(id, `${t.title}: ${f}`, (x) => ({ ...x, [f]: v, updated: new Date().toISOString() })); });
   d.addEventListener("input", (e) => { if (/** @type {any} */ (e.target).dataset.f === "progress") e.target.nextElementSibling.textContent = `${/** @type {any} */ (e.target).value}%`; });
   d.addEventListener("change", (e) => {
     const f = /** @type {any} */ (e.target).dataset.f, id = state.sel, t = byId(id);

@@ -57,6 +57,7 @@ export const STRINGS = {
     thisWeek: "This week",
     emptyTheBin: "Empty the bin",
     notPlannedYet: "Not planned yet",
+    showingNOfTotal: "Showing {shown} of {total}",
     doesNotRepeat: "Does not repeat",
     everyDay: "Every day",
     everyWeekday: "Every weekday",

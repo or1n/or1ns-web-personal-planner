@@ -12,7 +12,7 @@ import { hubNames } from "/shared/js/hub-names.mjs";
 import { t as tl, locale } from "./i18n.mjs";
 
 const $ = (id) => document.getElementById(id);
-const state = { profile: null, name: "", saved: null, products: [], q: "", showBought: false, link: "" };
+const state = { profile: null, name: "", saved: null, products: [], q: "", showBought: false, link: "", hubCats: {} };
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json", "x-planner-app": "1" }, body: JSON.stringify(body) });
@@ -23,7 +23,7 @@ async function api(path, body) {
 async function load(id) {
   const s = await api(`api/buy${id ? `?profile=${encodeURIComponent(id)}` : ""}`);
   Object.assign(state, { profile: s.profile, name: s.name, saved: s.saved, products: s.products });
-  hubNames(() => state.profile);
+  hubNames(() => state.profile).then((n) => { state.hubCats = n.categories; });
 }
 const saver = createSaver({
   delay: 200,
@@ -88,7 +88,8 @@ const offerFields = (o, i) => html`<tr data-offer="${i}">
 </tr>`;
 async function productDialog(product, { id = null, message = "" } = {}) {
   const rows = (product.offers.length ? product.offers : [{}]).map((o) => ({ keep: o, shop: o.shop || "", price: centsText(o.priceCents), url: o.url || "" }));
-  const categories = [...new Set(state.products.map((p) => p.category).filter(Boolean))].sort();
+  const own = Object.values(state.hubCats).map((c) => (document.documentElement.lang.startsWith("nl") ? c.nl : c.en));
+  const categories = [...new Set([...state.products.map((p) => p.category), ...own].filter(Boolean))].sort();
   const done = ask({
     title: tl(id ? "buyEditProduct" : "buyNewProduct"), ok: tl("buySave"), cancel: tl("buyCancel"), wide: true, note: message,
     html: html`<div class="stack">

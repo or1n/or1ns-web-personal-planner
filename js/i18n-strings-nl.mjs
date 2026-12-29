@@ -54,6 +54,7 @@ export const NL_STRINGS = {
     thisWeek: "Deze week",
     emptyTheBin: "Prullenbak legen",
     notPlannedYet: "Nog niet ingepland",
+    showingNOfTotal: "{shown} van {total} getoond",
     doesNotRepeat: "Herhaalt niet",
     everyDay: "Elke dag",
     everyWeekday: "Elke werkdag",

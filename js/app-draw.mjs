@@ -1,6 +1,7 @@
 // Planner page drawing, selection and views (split from app.mjs).
 import * as core from "./core.mjs";
 import { choiceFilter } from "/shared/js/choice-filter.mjs";
+import { segmented } from "/shared/js/segmented.mjs";
 import { html, nothing, fresh, draw, repeat, sty } from "/shared/js/view.mjs";
 import { $, icon, state, store } from "./app-state.mjs";
 import { PRI, VIEWS, byId, fmtDay, hm, keyOf, minText, rowHtml, sortOf, viewOf, visible, allVisible, DONE_PAGE } from "./app-changes.mjs";
@@ -117,7 +118,7 @@ export function renderWeek() {
       ${past ? "" : html`<button class="pl-day__add" type="button" data-add-day="${d.day}" title="${tl("addATaskOnThis")}">+</button>`}</section>`;
   })}</div>
   <section class="pl-free" data-day="" aria-label="${tl("notPlannedYet")}"><h3 class="small">${tl("notPlannedYet")} <span class="muted">· ${free.length} ${tl("withoutADateDragOnto")}</span></h3>
-    <ul class="pl-free__list">${free.slice(0, 60).map(cardHtml)}</ul></section>`, $("week"));
+    <ul class="pl-free__list">${free.slice(0, 60).map(cardHtml)}</ul>${free.length > 60 ? html`<p class="small muted">${tl("showingNOfTotal", { shown: 60, total: free.length })}</p>` : ""}</section>`, $("week"));
 }
 
 export function renderDetail() {
@@ -151,7 +152,7 @@ export function renderDetail() {
       <input class="input" data-step-new maxlength="200" placeholder="${tl("addAStepPressEnter")}" aria-label="${tl("addAChecklistStep")}"></div>
     <div class="ui-cols ui-cols--tight ui-cols--pairs">
       <label class="field"><span class="field__label">${tl("list")}</span><select class="select" data-f="list">${core.listTree().map(({ list: x, depth }) => opt(x.id, "  ".repeat(depth) + x.name, t.list))}</select></label>
-      <label class="field"><span class="field__label">${tl("priority")}</span><select class="select" data-f="priority">${core.PRIORITY.map((_, i) => opt(String(i), priName(i), String(t.priority || 0)))}</select></label>
+      ${segmented({ label: tl("priority"), value: t.priority || 0, options: core.PRIORITY.map((_, i) => ({ value: i, title: priName(i), text: priName(i) })), onChange: (v) => $("detail").dispatchEvent(new CustomEvent("pl:set", { detail: { f: "priority", v } })) })}
     </div>
     <div class="ui-cols ui-cols--tight ui-cols--pairs">
       <label class="field"><span class="field__label">${tl("due")}</span><input class="input" type="date" data-f="due" .value=${t.due || ""}></label>

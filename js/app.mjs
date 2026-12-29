@@ -12,6 +12,9 @@ import { bindKeys } from "./app-keys.mjs";
 import { bindExtras, loadEvents, loadSettings } from "./app-calendar.mjs";
 import { t as tl } from "./i18n.mjs";
 import { drawTemplates } from "./app-templates.mjs";
+import { wheelNumbers } from "/shared/js/number-field.mjs";
+
+wheelNumbers();   // the mouse wheel changes a number field the pointer is over
 
 // ---------- start ----------
 state.events = [];

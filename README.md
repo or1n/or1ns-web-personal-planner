@@ -43,18 +43,18 @@ Wide screens: the same page at 1440 and 3840 wide.
 
 <table>
 <tr>
-<td valign="top"><b>My Day</b><br><br><img src="docs/screenshots/f1-my-day.png" width="511" alt="My Day"></td>
-<td valign="top"><b>Lists and saved filters</b><br><br><img src="docs/screenshots/f2-lists-filters.png" width="127" alt="Lists and saved filters"></td>
+<td valign="top"><b>My Day</b><br><br><img src="docs/screenshots/f1-my-day.png" width="572" alt="My Day"></td>
+<td valign="top"><b>Lists and saved filters</b><br><br><img src="docs/screenshots/f2-lists-filters.png" width="144" alt="Lists and saved filters"></td>
 </tr>
 </table>
 
 **Week**
 
-<img src="docs/screenshots/f3-week.png" width="511" alt="Week">
+<img src="docs/screenshots/f3-week.png" width="572" alt="Week">
 
 <table>
 <tr>
-<td valign="top"><b>A list</b><br><br><img src="docs/screenshots/f4-list.png" width="511" alt="A list"></td>
+<td valign="top"><b>A list</b><br><br><img src="docs/screenshots/f4-list.png" width="572" alt="A list"></td>
 <td valign="top"><b>Task details</b><br><br><img src="docs/screenshots/f5-task-detail.png" width="234" alt="Task details"></td>
 </tr>
 </table>

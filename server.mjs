@@ -374,6 +374,6 @@ export const handler = async (req, res) => {
 
 // run on its own, or mounted by the personal suite server (one port for every personal app)
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  console.log("Planner runs inside the Personal suite: start personal/tray/Start Personal.cmd, then open http://localhost:8780/planner/");
+  console.log("Planner runs inside the Personal suite: start personal/tray/Start Personal.cmd, then open http://localhost:" + PORT + "/planner/");
   process.exit(1);
 }
